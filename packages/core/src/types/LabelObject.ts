@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { designScriptProgramSchema } from './DesignScript';
 
 /** Common fields shared by every label object, without the typed `props`. */
 export const labelObjectBaseSchema = z.object({
@@ -40,6 +41,8 @@ export const labelObjectBaseSchema = z.object({
    *  so a corrupt persisted value drops to undefined rather than failing the
    *  whole design-file load. */
   dirty: z.boolean().optional().catch(undefined),
+  /** Data-only scripts execute in the generation sandbox; they never emit as printer commands. */
+  scripts: designScriptProgramSchema.optional().catch(undefined),
 });
 
 export type LabelObjectBase = z.infer<typeof labelObjectBaseSchema>;
@@ -48,6 +51,8 @@ export type ObjectChanges = Partial<Omit<LabelObjectBase, 'id' | 'type'>> & { pr
 
 /** Prop keys that are design-time only and never emitted; drives dirty-tracking and the boundary's control-char check. */
 export const NON_EMITTING_PROP_KEYS: ReadonlySet<string> = new Set(['preSerialContent']);
+
+export type { DesignScriptProgram } from './DesignScript';
 
 /** Palette DISPLAY grouping only, not a barcode's dimension: `legacy` collects
  *  deprecated/rarely-supported symbologies (obsolete linear + deprecated postal

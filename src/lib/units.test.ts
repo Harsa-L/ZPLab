@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mmToUnit, unitToMm } from '@zplab/core/lib/units';
+import { dotsToPoints, mmToUnit, pointsToDots, unitToMm } from '@zplab/core/lib/units';
 
 describe('mmToUnit — mm', () => {
   it('rounds to 1 decimal place', () => {
@@ -59,5 +59,13 @@ describe('roundtrip mm → unit → mm', () => {
 
   it('is lossless for in (within float precision)', () => {
     expect(unitToMm(mmToUnit(50.8, 'in'), 'in')).toBeCloseTo(50.8, 1);
+  });
+});
+
+describe('printer dots and typographic points', () => {
+  it('converts point sizes using the active label density', () => {
+    expect(pointsToDots(72, 8)).toBe(203);
+    expect(dotsToPoints(203, 8)).toBeCloseTo(71.93, 1);
+    expect(dotsToPoints(pointsToDots(12, 12), 12)).toBeCloseTo(12, 1);
   });
 });

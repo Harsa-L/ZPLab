@@ -1,3 +1,5 @@
+import en from './en';
+
 const sl = {
   palette: {
     heading: 'Predmeti',
@@ -464,6 +466,7 @@ const sl = {
     adjustedFmt: '{n} polj bo omejenih ali pripetih in se morda ne bodo natančno spremenila v merilu.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Opozorila',
     offLabelOutside: 'Zunaj etikete',
     offLabelClipped: 'Obrezano na robu',
@@ -1289,6 +1292,7 @@ const sl = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Vsebina',
       fontHeight: 'Višina',
       fontWidth: 'Širina',
@@ -2012,6 +2016,7 @@ const sl = {
     usbNotFound: 'Tiskalnika USB ni mogoče najti, znova ga priključite in osvežite.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Izvozi PDF',
     progressFmt: 'Izrisujem nalepko {i} od {n}…',
     cancel: 'Prekliči',

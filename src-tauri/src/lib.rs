@@ -1,7 +1,6 @@
 mod credentials;
 mod dataset;
 mod db;
-mod excel;
 mod mcp;
 mod package;
 mod preview;
@@ -39,10 +38,7 @@ pub fn run() {
       db::db_list_tables,
       db::db_fetch,
       db::db_set_password,
-      excel::excel_list_sheets,
-      excel::excel_fetch,
       scope::pick_sqlite_file,
-      scope::pick_excel_file,
       scope::revoke_db_path,
       preview::fetch_labelary_preview,
       preview::preview_set_labelary_key,

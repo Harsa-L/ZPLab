@@ -19,6 +19,8 @@ import {
   wrapBlockLines,
   tbBoundsDots,
   tbLineStepDots,
+  tbOverflowLines,
+  tbStackHeightDots,
   tbReflowGeometry,
 } from "@zplab/core/lib/zebraTextLayout";
 
@@ -30,6 +32,18 @@ describe("tbLineStepDots", () => {
   it("stacks device fonts by the snapped cell height, no ratio", () => {
     // Labelary: ^AG h=84 wraps ^TB lines 60 apart (mag 1), not 84*1.25.
     expect(tbLineStepDots(84, "G")).toBe(60);
+  });
+});
+
+describe("tbOverflowLines", () => {
+  it("reports wrapped content that exceeds the clip height", () => {
+    expect(tbOverflowLines("A\nB", 100, 30, 30, 0)).toEqual({
+      contentLines: 2,
+      maxLines: 1,
+    });
+    expect(
+      tbOverflowLines("A\nB", 100, tbStackHeightDots(2, 30), 30, 0),
+    ).toBeNull();
   });
 });
 

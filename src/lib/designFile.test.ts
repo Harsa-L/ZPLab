@@ -110,7 +110,8 @@ describe('parseDesignFile', () => {
       pages: [{ objects: [
         { id: 'b', type: 'box', x: 0, y: 0, rotation: 0, props: { width: 10, height: 10, thickness: 1, filled: false, color: 'B', rounding: 12 } },
         { id: 'q', type: 'qrcode', x: 0, y: 0, rotation: 0, props: { content: 'x', magnification: 99.4, errorCorrection: 'Z', model: 2, rotation: '90' } },
-        { id: 't', type: 'text', x: 0, y: 0, rotation: 0, props: { content: 'x', fontHeight: 30, fontWidth: 0, rotation: 'N', blockJustify: 'X' } },
+        { id: 't', type: 'text', x: 0, y: 0, rotation: 0, props: { content: 'x', fontHeight: 30, fontWidth: 0, rotation: 'N', blockJustify: 'X', textResizeMode: 'both', bold: true, italic: true, underline: true, strikethrough: true, fontWeight: 600, fontStyle: 'oblique', textTransform: 'uppercase', verticalAlign: 'middle', letterSpacingPt: 1.2, lineHeightMultiplier: 1.4, textColor: '#aabbcc' } },
+        { id: 'bad-style', type: 'text', x: 0, y: 0, rotation: 0, props: { content: 'x', fontHeight: 30, fontWidth: 0, rotation: 'N', textResizeMode: 'stretch', bold: 'yes', fontWeight: 650, fontStyle: 'sideways', textTransform: 'titlecase', letterSpacingPt: 30, textColor: 'red' } },
       ] }],
       variables: [],
     };
@@ -121,6 +122,18 @@ describe('parseDesignFile', () => {
     expect(props[0]).toMatchObject({ rounding: 12 });
     expect(props[1]).toMatchObject({ magnification: 99, errorCorrection: 'Q', rotation: 'N' });
     expect(props[2]).not.toHaveProperty('blockJustify');
+    expect(props[2]).toMatchObject({
+      bold: true, italic: true, underline: true, strikethrough: true,
+      fontWeight: 600, fontStyle: 'oblique', textTransform: 'uppercase',
+      verticalAlign: 'middle',
+      textResizeMode: 'both',
+      letterSpacingPt: 1.2, lineHeightMultiplier: 1.4, textColor: '#aabbcc',
+    });
+    expect(props[3]).not.toHaveProperty('bold');
+    expect(props[3]).not.toHaveProperty('fontWeight');
+    expect(props[3]).not.toHaveProperty('fontStyle');
+    expect(props[3]).not.toHaveProperty('textColor');
+    expect(props[3]).not.toHaveProperty('textResizeMode');
   });
 
   const slotFile = (variables: unknown[], overlay?: unknown) => ({
@@ -576,6 +589,61 @@ describe('parseDesignFile', () => {
   it('writes schemaVersion 6 on save', () => {
     const json = serializeDesign({ widthMm: 100, heightMm: 60, dpmm: 8 }, [{ objects: SAMPLE_OBJECTS }]);
     expect((JSON.parse(json) as { schemaVersion: number }).schemaVersion).toBe(6);
+  });
+
+  it('round-trips design scripts and removes obsolete text generation settings', () => {
+    const json = serializeDesign(
+      { widthMm: 100, heightMm: 60, dpmm: 8 },
+      [{
+        objects: [
+          {
+            id: 'valid',
+            type: 'text',
+            x: 0,
+            y: 0,
+            rotation: 0,
+            props: {
+              content: '«name»',
+              fontHeight: 30,
+              fontWidth: 0,
+              rotation: 'N',
+            },
+            scripts: {
+              version: 1,
+              rules: [{
+                id: 'format-name',
+                enabled: true,
+                scope: 'self',
+                set: { 'props.content': { upper: [{ var: 'object.props.content' }] } },
+              }],
+            },
+          },
+          {
+            id: 'malformed',
+            type: 'text',
+            x: 0,
+            y: 0,
+            rotation: 0,
+            props: {
+              content: 'bad',
+              fontHeight: 30,
+              fontWidth: 0,
+              rotation: 'N',
+              generationBehavior: { hideWhenEmpty: true },
+            },
+          },
+        ] as unknown as LabelObject[],
+      }],
+    );
+    const result = parseDesignFile(json);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const loaded = result.value.pages[0]?.objects ?? [];
+    expect(loaded[0]?.scripts?.rules).toHaveLength(1);
+    expect(loaded[1]?.scripts).toBeUndefined();
+    if (loaded[1]?.type !== 'group') {
+      expect(loaded[1]?.props).not.toHaveProperty('generationBehavior');
+    }
   });
 
   it('rejects valid JSON that is not an object instead of throwing', () => {

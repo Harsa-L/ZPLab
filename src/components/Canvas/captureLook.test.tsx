@@ -78,13 +78,13 @@ describe("the capture look", () => {
   });
 
   it("draws a block text in glyph mode the same whether or not it is selected", () => {
-    act(() => {
-      useLabelStore.setState({ blockDragMode: "glyph" });
+    const obj = leaf("text", {
+      content: "Hello world",
+      textMode: "fb",
+      blockWidth: 200,
+      blockLines: 2,
+      textResizeMode: "glyph",
     });
-    const obj = leaf("text", { content: "Hello world", textMode: "fb", blockWidth: 200, blockLines: 2 });
     expect(drawing(obj, true)).toEqual(drawing(obj, false));
-    act(() => {
-      useLabelStore.setState({ blockDragMode: "frame" });
-    });
   });
 });

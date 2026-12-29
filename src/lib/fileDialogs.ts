@@ -45,7 +45,7 @@ export function pickViaMenu<T>(
   inputRef: RefObject<HTMLInputElement | null>,
   pick: () => Promise<T | null>,
   onPicked: (value: T) => void,
-  onError: () => void,
+  onError: (error?: unknown) => void,
 ): void {
   if (!isDesktopShell) {
     inputRef.current?.click();
@@ -55,8 +55,8 @@ export function pickViaMenu<T>(
     try {
       const value = await pick();
       if (value) onPicked(value);
-    } catch {
-      onError();
+    } catch (error) {
+      onError(error);
     }
   })();
 }
@@ -83,9 +83,15 @@ export async function pickFileText(filter: FileFilter): Promise<{ name: string; 
 
 /** Pick a file and read raw bytes (callers that decode themselves, e.g. the
  *  CSV import with its persisted encoding). */
-export async function pickFileBytes(filter: FileFilter): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function pickFileBytes(
+  filter: FileFilter,
+  maxBytes?: number,
+): Promise<{ name: string; bytes: Uint8Array } | null> {
   const picked = await pickFile(filter, async (path) => {
-    const { readFile } = await import('@tauri-apps/plugin-fs');
+    const { readFile, stat } = await import('@tauri-apps/plugin-fs');
+    if (maxBytes !== undefined && (await stat(path)).size > maxBytes) {
+      throw new Error(`File exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MB limit.`);
+    }
     return readFile(path);
   });
   return picked && { name: picked.name, bytes: picked.value };

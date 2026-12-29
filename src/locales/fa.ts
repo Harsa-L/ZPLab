@@ -1,3 +1,5 @@
+import en from './en';
+
 const fa = {
   palette: {
     heading: 'اشیاء',
@@ -464,6 +466,7 @@ const fa = {
     adjustedFmt: '{n} فیلد محدود یا تراز می‌شود و ممکن است دقیقاً مقیاس نشود.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'هشدارها',
     offLabelOutside: 'خارج از برچسب',
     offLabelClipped: 'بریده‌شده در لبه',
@@ -1289,6 +1292,7 @@ const fa = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'محتوا',
       fontHeight: 'ارتفاع',
       fontWidth: 'عرض',
@@ -2012,6 +2016,7 @@ const fa = {
     usbNotFound: 'چاپگر USB یافت نشد، آن را دوباره وصل کنید و به‌روزرسانی کنید.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'خروجی PDF',
     progressFmt: 'در حال رندر برچسب {i} از {n}…',
     cancel: 'لغو',

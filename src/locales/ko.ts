@@ -1,3 +1,5 @@
+import en from './en';
+
 const ko = {
   palette: {
     heading: '개체',
@@ -464,6 +466,7 @@ const ko = {
     adjustedFmt: '{n}개 필드가 제한되거나 스냅되어 정확하게 배율 조정되지 않을 수 있습니다.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: '경고',
     offLabelOutside: '라벨 바깥',
     offLabelClipped: '가장자리에서 잘림',
@@ -1289,6 +1292,7 @@ const ko = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: '내용',
       fontHeight: '높이',
       fontWidth: '너비',
@@ -2012,6 +2016,7 @@ const ko = {
     usbNotFound: 'USB 프린터를 찾을 수 없습니다. 다시 연결한 후 새로 고침하세요.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'PDF 내보내기',
     progressFmt: '라벨 {i}/{n} 렌더링 중…',
     cancel: '취소',

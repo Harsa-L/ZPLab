@@ -15,7 +15,7 @@ import {
   heightFollowsModule,
 } from "@zplab/core/registry";
 import type { LeafObject } from "@zplab/core/registry";
-import { resolveBlockResizeMode } from "@zplab/core/registry/transformHelpers";
+import { resolveBlockResizeMode, type TextResizeMode } from "@zplab/core/registry/transformHelpers";
 import { resolveTextMode, type TextProps } from "@zplab/core/registry/text";
 import type { ObjectChanges } from "../../../store/labelStore";
 import { findObjectById, isGroup } from "@zplab/core/types/Group";
@@ -361,7 +361,7 @@ export function useKonvaTransformer({
 
   // Block resize mode resolved once at drag start (panel mode + Alt). Reused at
   // commit so toggling Alt mid-drag can't make start and end disagree.
-  const blockResizeModeRef = useRef<"frame" | "glyph">("frame");
+  const blockResizeModeRef = useRef<TextResizeMode>("frame");
 
   // Live Alt state: sampled once at drag start for the block resize mode,
   // and read live per tick for centered barcode resize (mirrors Konva's own
@@ -411,10 +411,6 @@ export function useKonvaTransformer({
       return o ? `${id}:${o.locked ? "L" : ""}:${JSON.stringify(o.props)}` : id;
     })
     .join("|");
-
-  // Toggling the block drag mode swaps the measured frame rect on/off, so the
-  // transformer must re-measure even though no object prop changed.
-  const blockDragMode = useLabelStore((s) => s.blockDragMode);
 
   // Layout effect: sync before paint or the border flashes for one frame.
   useLayoutEffect(() => {
@@ -469,7 +465,6 @@ export function useKonvaTransformer({
     selectedIds,
     selectedTypesKey,
     selectedSignature,
-    blockDragMode,
     stageRef,
     transformerRef,
     editorFrozen,
@@ -541,7 +536,7 @@ export function useKonvaTransformer({
     !isGroup(singleSelected) &&
     singleSelected.type === "text" &&
     !!(singleSelected.props as { blockWidth?: number }).blockWidth &&
-    resolveBlockResizeMode(blockDragMode, false) === "glyph" &&
+    resolveBlockResizeMode(singleSelected.props.textResizeMode ?? "frame", false) !== "frame" &&
     (singleSelected.props as { blockJustify?: BlockJustify }).blockJustify === "C";
 
   /** Reset all transform-time state. Idempotent; safe to call from any exit path. */
@@ -699,6 +694,7 @@ export function useKonvaTransformer({
         blockLines?: number;
         blockLineSpacing?: number;
         blockHeight?: number;
+        textResizeMode?: "frame" | "glyph" | "both";
         fontHeight: number;
         fontId?: string;
         printerFontName?: string;
@@ -709,15 +705,14 @@ export function useKonvaTransformer({
         bp.printerFontName,
         useLabelStore.getState().label,
       );
-      // Alt is sampled once at drag start to pick the mode for the whole
-      // gesture; toggling it mid-drag intentionally does not switch frame/glyph.
+      // Alt is sampled once at drag start to pick the mode for the whole gesture.
       blockResizeModeRef.current = resolveBlockResizeMode(
-        useLabelStore.getState().blockDragMode,
+        bp.textResizeMode ?? "frame",
         altKeyRef.current,
       );
       const frameMode = blockResizeModeRef.current === "frame";
-      // ^FB and ^TB both reflow live in frame mode (no glyph stretch); the only
-      // difference is the second axis (^FB lines vs ^TB clip height).
+      // ^FB and ^TB reflow live in frame-only mode; the second axis is
+      // ^FB's line cap or ^TB's clip height.
       const tbMode = resolveTextMode(obj.props as TextProps) === "tb";
       if (bp.blockWidth && bp.blockWidth > 0 && frameMode) {
         const rot = (["N", "R", "I", "B"].includes(bp.rotation)
@@ -1585,7 +1580,7 @@ export function useKonvaTransformer({
       if (
         obj.type === "text" &&
         ((obj.props as { blockWidth?: number }).blockWidth ?? 0) > 0 &&
-        blockResizeModeRef.current === "glyph" &&
+        blockResizeModeRef.current !== "frame" &&
         start
       ) {
         // Bake the font, re-measure the ink, and pin the stable point (via

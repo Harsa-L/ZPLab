@@ -1,3 +1,5 @@
+import en from './en';
+
 const zhHant = {
   palette: {
     heading: '物件',
@@ -464,6 +466,7 @@ const zhHant = {
     adjustedFmt: '{n} 個欄位將被限制或貼齊，可能無法精確縮放。',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: '警告',
     offLabelOutside: '標籤外',
     offLabelClipped: '邊緣被裁切',
@@ -1289,6 +1292,7 @@ const zhHant = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: '內容',
       fontHeight: '高度',
       fontWidth: '寬度',
@@ -2012,6 +2016,7 @@ const zhHant = {
     usbNotFound: '找不到 USB 印表機，請重新插入並重新整理。',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: '匯出 PDF',
     progressFmt: '正在渲染標籤 {i}/{n}…',
     cancel: '取消',

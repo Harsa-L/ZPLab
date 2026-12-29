@@ -13,6 +13,7 @@ export type PreflightKind =
   | 'blockTooNarrow'
   | 'barcodeTooSmall'
   | 'textOverset'
+  | 'canvasTypography'
   | 'imageMissing'
   | 'suspiciousChars'
   | 'markerValueUnsafe'
@@ -46,6 +47,7 @@ export const PREFLIGHT_SEVERITY: Record<PreflightKind, PreflightSeverity> = {
   blockTooNarrow: 'error',
   barcodeTooSmall: 'warning',
   textOverset: 'warning',
+  canvasTypography: 'warning',
   // Warning, not error like blockTooNarrow, although both print blank: image
   // bytes may still be hydrating from storage, so the state can self-resolve.
   imageMissing: 'warning',

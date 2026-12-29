@@ -4,7 +4,6 @@ import { fieldGridCols, fieldGridCell } from "../ui/formStyles";
 import { NumberInput } from "./NumberInput";
 import { UnitNumberInput } from "./UnitNumberInput";
 import { JustifyButtons } from "./JustifyButtons";
-import { BlockDragModeToggle } from "./BlockDragModeToggle";
 import type { TextProps } from "@zplab/core/registry/text";
 import { resolveDeviceFontId } from "@zplab/core/lib/customFonts";
 import { useLabelStore } from "../../store/labelStore";
@@ -45,7 +44,6 @@ export function BlockTextSettings({ props: p, onChange }: Props) {
   const tooNarrow = isBlockTooNarrow(p.blockWidth ?? 0, p.fontHeight, p.fontWidth, deviceFontId);
   return (
     <div className="flex flex-col gap-3">
-      <BlockDragModeToggle />
       <div className="flex items-center justify-between gap-2">
         <label className={labelCls}>{t.registry.text.blockJustify}</label>
         <JustifyButtons

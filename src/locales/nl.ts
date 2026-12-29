@@ -1,3 +1,5 @@
+import en from './en';
+
 const nl = {
   palette: {
     heading: 'Objecten',
@@ -464,6 +466,7 @@ const nl = {
     adjustedFmt: '{n} veld(en) worden begrensd of vastgeklikt en schalen mogelijk niet exact.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Waarschuwingen',
     offLabelOutside: 'Buiten het etiket',
     offLabelClipped: 'Afgesneden aan de rand',
@@ -1289,6 +1292,7 @@ const nl = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Inhoud',
       fontHeight: 'Hoogte',
       fontWidth: 'Breedte',
@@ -2012,6 +2016,7 @@ const nl = {
     usbNotFound: 'USB-printer niet gevonden. Sluit deze opnieuw aan en vernieuw.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'PDF exporteren',
     progressFmt: 'Label {i} van {n} wordt gerenderd…',
     cancel: 'Annuleren',

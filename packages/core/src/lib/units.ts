@@ -1,6 +1,19 @@
-import { dotsToMm } from './coordinates';
+import { dotsToMm, mmToDots } from './coordinates';
 
 export type Unit = 'mm' | 'cm' | 'in';
+
+const POINTS_PER_INCH = 72;
+const MILLIMETRES_PER_INCH = 25.4;
+
+/** Convert typographic points to printer dots at the active label density. */
+export function pointsToDots(points: number, dpmm: number): number {
+  return mmToDots((points * MILLIMETRES_PER_INCH) / POINTS_PER_INCH, dpmm);
+}
+
+/** Convert printer dots to typographic points at the active label density. */
+export function dotsToPoints(dots: number, dpmm: number): number {
+  return (dots / dpmm) * (POINTS_PER_INCH / MILLIMETRES_PER_INCH);
+}
 
 export function mmToUnit(mm: number, unit: Unit): number {
   if (unit === 'cm') return Math.round((mm / 10) * 100) / 100;

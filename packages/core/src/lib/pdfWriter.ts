@@ -1,13 +1,34 @@
 import { zlibSync } from 'fflate';
 
-/** One label as a 1-bit raster: `height` rows of `ceil(width / 8)` bytes, a set bit prints black, like ^GF. */
-export interface PdfPage {
-  widthMm: number;
-  heightMm: number;
+/** One image as a 1-bit raster: `height` rows of `ceil(width / 8)` bytes, a set bit prints black, like ^GF. */
+export interface PdfRaster {
   width: number;
   height: number;
   mono: Uint8Array;
 }
+
+/** One label on a page, positioned from the page's top-left in millimetres. */
+export interface PdfPlacedRaster extends PdfRaster {
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+/** Existing one-raster-per-page output. */
+export interface PdfPage extends PdfRaster {
+  widthMm: number;
+  heightMm: number;
+}
+
+/** A page containing multiple independently positioned label images. */
+export interface PdfSheetPage {
+  widthMm: number;
+  heightMm: number;
+  images: readonly PdfPlacedRaster[];
+}
+
+export type PdfDocumentPage = PdfPage | PdfSheetPage;
 
 export interface PdfMeta {
   producer: string;
@@ -37,12 +58,65 @@ function invert(mono: Uint8Array): Uint8Array {
   return out;
 }
 
-/** A minimal PDF 1.4 with one Flate-compressed 1-bit image per page and a cross-reference table with exact byte offsets. */
-export function writePdf(pages: readonly PdfPage[], meta: PdfMeta): Uint8Array {
+interface PageImage {
+  raster: PdfRaster;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+function pageImages(page: PdfDocumentPage): PageImage[] {
+  if ("images" in page) {
+    return page.images.map(({ xMm, yMm, widthMm, heightMm, ...raster }) => ({
+      raster,
+      xMm,
+      yMm,
+      widthMm,
+      heightMm,
+    }));
+  }
+  return [{ raster: page, xMm: 0, yMm: 0, widthMm: page.widthMm, heightMm: page.heightMm }];
+}
+
+function validateRaster(raster: PdfRaster): void {
+  if (
+    !Number.isInteger(raster.width) ||
+    raster.width <= 0 ||
+    !Number.isInteger(raster.height) ||
+    raster.height <= 0
+  ) {
+    throw new Error("an image needs a positive integer width and height in pixels");
+  }
+  if (raster.mono.length !== Math.ceil(raster.width / 8) * raster.height) {
+    throw new Error("raster length does not match its dimensions");
+  }
+}
+
+/** A minimal PDF 1.4 with Flate-compressed 1-bit label images and exact xref offsets. */
+export function writePdf(pages: readonly PdfDocumentPage[], meta: PdfMeta): Uint8Array {
   if (pages.length === 0) throw new Error('a PDF needs at least one page');
   for (const p of pages) {
-    if (!(p.width > 0) || !(p.height > 0)) throw new Error('a page needs a width and a height in dots');
-    if (p.mono.length !== Math.ceil(p.width / 8) * p.height) throw new Error('raster length does not match its dimensions');
+    if (!Number.isFinite(p.widthMm) || p.widthMm <= 0 || !Number.isFinite(p.heightMm) || p.heightMm <= 0) {
+      throw new Error('a page needs a positive width and height in millimetres');
+    }
+    for (const image of pageImages(p)) {
+      validateRaster(image.raster);
+      if (
+        !Number.isFinite(image.xMm) ||
+        !Number.isFinite(image.yMm) ||
+        !Number.isFinite(image.widthMm) ||
+        image.widthMm <= 0 ||
+        !Number.isFinite(image.heightMm) ||
+        image.heightMm <= 0 ||
+        image.xMm < 0 ||
+        image.yMm < 0 ||
+        image.xMm + image.widthMm > p.widthMm + 1e-6 ||
+        image.yMm + image.heightMm > p.heightMm + 1e-6
+      ) {
+        throw new Error('an image placement must fit within its page');
+      }
+    }
   }
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
@@ -65,30 +139,44 @@ export function writePdf(pages: readonly PdfPage[], meta: PdfMeta): Uint8Array {
 
   // Binary comment after the header, so transfer tools treat the file as binary.
   push(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
-  const firstPage = 4;
-  const pageIds = pages.map((_, i) => firstPage + i * 3);
+  let nextObjectId = 4;
+  const pagePlans = pages.map((page) => {
+    const images = pageImages(page).map((image) => ({ ...image, objectId: nextObjectId++ }));
+    const pageId = nextObjectId++;
+    const contentId = nextObjectId++;
+    return { page, images, pageId, contentId };
+  });
   object(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  object(2, `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  object(2, `<< /Type /Pages /Kids [${pagePlans.map(({ pageId }) => `${pageId} 0 R`).join(' ')}] /Count ${pages.length} >>`);
   const info = [`/Producer ${literal(meta.producer)}`, meta.title === undefined ? '' : `/Title ${literal(meta.title)}`, meta.subject === undefined ? '' : `/Subject ${literal(meta.subject)}`]
     .filter((s) => s !== '')
     .join(' ');
   object(3, `<< ${info} >>`);
-  pages.forEach((page, i) => {
-    const id = firstPage + i * 3;
+  pagePlans.forEach(({ page, images, pageId, contentId }) => {
     const w = pt(page.widthMm);
     const h = pt(page.heightMm);
-    object(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${id + 1} 0 R >> >> /Contents ${id + 2} 0 R >>`);
-    const image = zlibSync(invert(page.mono));
-    object(
-      id + 1,
-      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode /Length ${image.length} >>`,
-      image,
-    );
-    const content = encoder.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
-    object(id + 2, `<< /Length ${content.length} >>`, content);
+    const resources = images.map(({ objectId }, i) => `/Im${i} ${objectId} 0 R`).join(' ');
+    object(pageId, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << ${resources} >> >> /Contents ${contentId} 0 R >>`);
+    const commands = images.map((image, i) => {
+      const x = pt(image.xMm);
+      const y = pt(page.heightMm - image.yMm - image.heightMm);
+      const imageWidth = pt(image.widthMm);
+      const imageHeight = pt(image.heightMm);
+      return `q ${imageWidth} 0 0 ${imageHeight} ${x} ${y} cm /Im${i} Do Q`;
+    });
+    images.forEach(({ raster, objectId }) => {
+      const compressed = zlibSync(invert(raster.mono));
+      object(
+        objectId,
+        `<< /Type /XObject /Subtype /Image /Width ${raster.width} /Height ${raster.height} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode /Length ${compressed.length} >>`,
+        compressed,
+      );
+    });
+    const content = encoder.encode(commands.join('\n'));
+    object(contentId, `<< /Length ${content.length} >>`, content);
   });
 
-  const count = firstPage + pages.length * 3;
+  const count = nextObjectId;
   const xref = length;
   text(`xref\n0 ${count}\n0000000000 65535 f \n`);
   for (let n = 1; n < count; n++) text(`${String(offsets[n]).padStart(10, '0')} 00000 n \n`);

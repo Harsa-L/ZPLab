@@ -1,3 +1,5 @@
+import en from './en';
+
 const tr = {
   palette: {
     heading: 'Nesneler',
@@ -464,6 +466,7 @@ const tr = {
     adjustedFmt: '{n} alan sınırlanacak veya hizalanacak ve tam olarak ölçeklenmeyebilir.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Uyarılar',
     offLabelOutside: 'Etiketin dışında',
     offLabelClipped: 'Kenarda kırpılmış',
@@ -1289,6 +1292,7 @@ const tr = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'İçerik',
       fontHeight: 'Yükseklik',
       fontWidth: 'Genişlik',
@@ -2012,6 +2016,7 @@ const tr = {
     usbNotFound: 'USB yazıcı bulunamadı, yeniden takıp yenileyin.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'PDF Dışa Aktar',
     progressFmt: '{i}/{n} etiket render ediliyor…',
     cancel: 'İptal',

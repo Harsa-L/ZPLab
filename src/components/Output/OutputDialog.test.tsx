@@ -119,31 +119,44 @@ describe("OutputDialog", () => {
     expect(r.getByText(en.app.exportPdf)).toBeTruthy();
   });
 
-  it("asks for consent before the third-party render and stays open meanwhile", async () => {
+  it("exports a batch as arranged sheets with the selected physical layout", () => {
     act(() => {
-      useLabelStore.setState({ previewProvider: "labelary", labelaryNoticeAcknowledged: false });
+      useLabelStore.getState().setOutputChoice({ kind: "file", pdfScope: "batch" });
     });
     const r = showDialog();
     act(() => {
-      fireEvent.click(r.getByText(loc.tabSystem));
+      fireEvent.click(r.getByLabelText(en.pdfExport.sheetLayoutToggle));
     });
+    expect(r.getByText(en.pdfExport.sheetSummaryFmt.replace("{perSheet}", "4").replace("{sheetCount}", "1"))).toBeTruthy();
     act(() => {
-      fireEvent.click(printButton(r.container));
+      fireEvent.click(r.getByText(en.app.exportPdf));
     });
 
-    // The waiting state must be the same on the first print as on every later one.
-    expect(r.getByText(en.output.previewNoticeTitle)).toBeTruthy();
-    expect(r.props.onClose).not.toHaveBeenCalled();
-    expect(r.props.onPrintImage).not.toHaveBeenCalled();
-
-    await act(async () => {
-      fireEvent.click(r.getByText(en.output.previewNoticeAcknowledge));
+    expect(r.props.onExportPdf).toHaveBeenCalledWith("batch", {
+      size: "a4",
+      orientation: "portrait",
+      marginMm: 5,
+      gapMm: 2,
     });
-    expect(r.props.onPrintImage).toHaveBeenCalled();
-    expect(useLabelStore.getState().labelaryNoticeAcknowledged).toBe(true);
   });
 
-  it("lays the consent notice over the dialog that asked for it", () => {
+  it("blocks sheet export when the label cannot fit inside the selected margins", () => {
+    act(() => {
+      useLabelStore.setState({
+        label: { widthMm: 300, heightMm: 60, dpmm: 8 },
+        outputChoice: { kind: "file", printWay: null, fileFormat: "pdf", pdfScope: "batch" },
+      });
+    });
+    const r = showDialog();
+    act(() => {
+      fireEvent.click(r.getByLabelText(en.pdfExport.sheetLayoutToggle));
+    });
+
+    expect(r.getByRole("alert").textContent).toBe(en.pdfExport.sheetLabelDoesNotFit);
+    expect((r.getByText(en.app.exportPdf).closest("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("prints from the local canvas without third-party preview consent", async () => {
     act(() => {
       useLabelStore.setState({ previewProvider: "labelary", labelaryNoticeAcknowledged: false });
     });
@@ -153,6 +166,23 @@ describe("OutputDialog", () => {
     });
     act(() => {
       fireEvent.click(printButton(r.container));
+    });
+
+    expect(r.props.onPrintImage).toHaveBeenCalled();
+    expect(r.queryByText(en.output.previewNoticeTitle)).toBeNull();
+    expect(useLabelStore.getState().labelaryNoticeAcknowledged).toBe(false);
+  });
+
+  it("still asks consent before exporting a third-party rendered PDF", () => {
+    act(() => {
+      useLabelStore.setState({ previewProvider: "labelary", labelaryNoticeAcknowledged: false });
+    });
+    const r = showDialog({ onExportPdf: vi.fn() });
+    act(() => {
+      fireEvent.click(r.getByText(loc.kindFile));
+    });
+    act(() => {
+      fireEvent.click(r.getByText(en.app.exportPdf));
     });
 
     // Both dialogs share one z-index, so the later one in the document is the one on top.
@@ -167,7 +197,7 @@ describe("OutputDialog", () => {
     });
     const r = showDialog();
     act(() => {
-      fireEvent.click(r.getByText(loc.tabSystem));
+      fireEvent.click(r.getByText(loc.kindFile));
     });
     act(() => {
       fireEvent.click(r.getByRole("button", { name: loc.rendererHeading }));
@@ -212,26 +242,15 @@ describe("OutputDialog", () => {
     expect(r.props.onClose).toHaveBeenCalled();
   });
 
-  it("locks the system way's print only while a read holds the channel the render needs", () => {
+  it("does not lock local system printing while a printer status read is active", () => {
     act(() => {
-      useLabelStore.setState({ printerReading: "~HI" });
+      useLabelStore.setState({ previewProvider: "printer", printerReading: "~HI" });
     });
     const r = showDialog();
     act(() => {
       fireEvent.click(r.getByText(loc.tabSystem));
     });
-    expect(printButton(r.container).disabled).toBe(true);
-
-    cleanup();
-    // A Labelary render never touches the printer, so a read in flight is none of its business.
-    act(() => {
-      useLabelStore.setState({ previewProvider: "labelary", printerReading: "~HI" });
-    });
-    const web = showDialog();
-    act(() => {
-      fireEvent.click(web.getByText(loc.tabSystem));
-    });
-    expect(printButton(web.container).disabled).toBe(false);
+    expect(printButton(r.container).disabled).toBe(false);
   });
 
   it("keeps the system way out of the address form it has no use for", () => {

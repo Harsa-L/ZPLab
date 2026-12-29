@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { useNodeDraggable } from "./hooks/useNodeDraggable";
 import { useFontCacheVersion } from "../../hooks/useFontCacheVersion";
-import { Ellipse, Group, Rect, Shape, Text } from "react-konva";
+import { Ellipse, Group, Line, Rect, Shape, Text } from "react-konva";
+import type { ReactNode } from "react";
 import { getObjectStringContent, shouldShowFallbackTint } from "@zplab/core/lib/variableBinding";
 import { lookupBoundVariable } from "@zplab/core/lib/variableField";
 import { BarcodeObject } from "./BarcodeObject";
@@ -15,7 +16,7 @@ import { boxCornerRadii, outlineInset } from "@zplab/core/lib/shapeGeometry";
 import { RoundedBoxRing } from "./RoundedBoxRing";
 import { reverseShapeStyle } from "./reverseShapeStyle";
 import { useColorScheme, CANVAS_WARNING } from "../../hooks/useColorScheme";
-import { useLabelStore, selectRenderDesignLabel, selectRenderColumnMapping, selectRenderDataset } from "../../store/labelStore";
+import { useLabelStore, selectRenderColumnMapping, selectRenderDataset } from "../../store/labelStore";
 import { applyBindingToObject } from "@zplab/core/lib/variableBinding";
 import { usePreviewBinding } from "../../store/usePreviewBinding";
 import { withPreviewProps } from "../../lib/previewProps";
@@ -32,6 +33,7 @@ import { effectiveFontHeightDots } from "@zplab/core/lib/labelGeometry/deviceFon
 import { isAxisSwapped } from "@zplab/core/registry/rotation";
 import { ctrlParityFor, type LeafObject } from "@zplab/core/registry";
 import type { TextProps } from "@zplab/core/registry/text";
+import { baselineShiftDots, pointSpacingToDots } from "@zplab/core/lib/textTypography";
 
 type Props = KonvaObjectProps;
 
@@ -100,6 +102,19 @@ function applyFpToContent(content: string, fpDirection: "H" | "V" | "R" | undefi
   return content;
 }
 
+function offsetForVerticalAlign(
+  start: { x: number; y: number },
+  rotation: ZplRotation,
+  offsetDots: number,
+): { x: number; y: number } {
+  switch (rotation) {
+    case "N": return { x: start.x, y: start.y + offsetDots };
+    case "R": return { x: start.x - offsetDots, y: start.y };
+    case "I": return { x: start.x, y: start.y - offsetDots };
+    case "B": return { x: start.x + offsetDots, y: start.y };
+  }
+}
+
 /** Reversed block's left edge sits this fraction of fontHeight right of
  *  `FO - totalAdvance`. Per Labelary pixel scan. */
 const FPR_ANCHOR_LEFT_PADDING_RATIO = 0.8;
@@ -107,7 +122,8 @@ const FPR_ANCHOR_LEFT_PADDING_RATIO = 0.8;
 interface BaseTextProps {
   fontSize: number;
   fontFamily: string;
-  fontStyle: "bold" | "normal";
+  fontStyle: string;
+  textDecoration?: string;
   scaleX: number;
   rotation: number;
   fill: string;
@@ -116,6 +132,10 @@ interface BaseTextProps {
   /** Set with a selection stroke, so a capture can zero it. */
   name?: string;
   letterSpacing?: number;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
   /** Horizontal shift (^FPR, and device-font left-bearing trim). */
   offsetXPx?: number;
   /** Vertical shift (device-font cap-top trim vs Labelary). */
@@ -169,6 +189,11 @@ function TextFieldContent({
   emptyColor,
   deviceFontId,
   isSelected = false,
+  highlightColor,
+  overline = false,
+  overlineColor = "#000000",
+  highlightWidthPx,
+  highlightHeightPx,
 }: {
   obj: TextFieldObj;
   content: string;
@@ -182,13 +207,47 @@ function TextFieldContent({
    *  ended, the affordance accent while pristine or on the drop ghost. */
   emptyColor: string;
   isSelected?: boolean;
+  highlightColor?: string;
+  overline?: boolean;
+  overlineColor?: string;
+  highlightWidthPx?: number;
+  highlightHeightPx?: number;
 }) {
   const shift = base.offsetXPx ?? 0;
   const shiftY = base.offsetYPx ?? 0;
+  const decorations = (geometry: { x: number; y: number; width: number; height: number; rotated?: boolean }): ReactNode => (
+    <>
+      {highlightColor && geometry.width > 0 && geometry.height > 0 && (
+        <Rect
+          x={geometry.x + shift}
+          y={geometry.y + shiftY}
+          width={geometry.width}
+          height={geometry.height}
+          rotation={geometry.rotated ? base.rotation : 0}
+          fill={highlightColor}
+          listening={false}
+        />
+      )}
+      {overline && geometry.width > 0 && (
+        <Line
+          x={geometry.x + shift}
+          y={geometry.y + shiftY}
+          points={[0, 0, geometry.width, 0]}
+          rotation={geometry.rotated ? base.rotation : 0}
+          stroke={overlineColor}
+          strokeWidth={Math.max(1, base.fontSize / 14)}
+          listening={false}
+        />
+      )}
+    </>
+  );
   if (obj.type !== "text") {
     return <Text key={fontVersion} x={shift} y={shiftY} text={content} {...base} />;
   }
-  const { blockWidth, blockLines, blockHeight, blockJustify, blockLineSpacing, blockHangingIndent, fontHeight, fontWidth } = obj.props;
+  const { blockWidth, blockLines, blockHeight, blockJustify, blockHangingIndent, fontHeight, fontWidth } = obj.props;
+  const blockLineSpacing = obj.props.lineHeightMultiplier === undefined
+    ? obj.props.blockLineSpacing ?? 0
+    : Math.round(effectiveFontHeightDots(deviceFontId, fontHeight) * (obj.props.lineHeightMultiplier - 1));
   const mode = resolveTextMode(obj.props);
   if (mode === "normal" || !blockWidth) {
     // Single-line text has no spec-defined min width, so only empty
@@ -206,13 +265,34 @@ function TextFieldContent({
         />
       );
     }
-    return <Text key={fontVersion} x={shift} y={shiftY} text={content} {...base} />;
+    return (
+      <>
+        {decorations({
+          x: 0,
+          y: 0,
+          width: highlightWidthPx ?? 0,
+          height: highlightHeightPx ?? base.fontSize,
+          rotated: true,
+        })}
+        <Text key={fontVersion} x={shift} y={shiftY} text={content} {...base} />
+      </>
+    );
   }
   // Font 0 uses the Labelary-calibrated advance (tuned to land center/right
   // justify on the firmware pixel); explicit-width / device fonts aren't in
   // that table, so measure the rendered glyphs instead.
   const isDefaultFont0 =
-    fontWidth === 0 && Math.abs((base.scaleX ?? 1) - 1) < 1e-3;
+    deviceFontId === undefined &&
+    !obj.props.canvasFontFamily &&
+    obj.props.fontWeight === undefined &&
+    obj.props.fontStyle === undefined &&
+    obj.props.textTransform === undefined &&
+    obj.props.letterSpacingPt === undefined &&
+    obj.props.baselinePosition === undefined &&
+    fontWidth === 0 &&
+    Math.abs((base.scaleX ?? 1) - 1) < 1e-3 &&
+    obj.props.bold !== false &&
+    obj.props.italic !== true;
   // Mirrors computeTextRenderMetrics: letter spacing is part of the rendered
   // advance, so wrap/align/overset must measure it too (font G carries a
   // large calibrated spacing).
@@ -257,13 +337,29 @@ function TextFieldContent({
     // must too or it would show line breaks that won't print.
     const tbText = content.replace(/\n/g, " ");
     const tbLines = wrapBlockLines(tbText, dotsToPx(blockWidth, scale, dpmm), measureLinePx);
-    const tbStep = tbLineStepDots(fontHeight, deviceFontId);
-    const clip = tbBoundsDots(blockWidth, blockHeight ?? fontHeight, obj.props.rotation);
+    const tbStep = obj.props.lineHeightMultiplier === undefined
+      ? tbLineStepDots(fontHeight, deviceFontId)
+      : Math.max(1, Math.round(effectiveFontHeightDots(deviceFontId, fontHeight) * obj.props.lineHeightMultiplier));
+    const clipHeight = blockHeight ?? fontHeight;
+    const clip = tbBoundsDots(blockWidth, clipHeight, obj.props.rotation);
+    const contentHeight = tbLines.length > 0
+      ? (tbLines.length - 1) * tbStep + effectiveFontHeightDots(deviceFontId, fontHeight)
+      : 0;
+    const spareHeight = Math.max(0, clipHeight - contentHeight);
+    const verticalOffset = obj.props.verticalAlign === "bottom"
+      ? spareHeight
+      : obj.props.verticalAlign === "middle"
+        ? spareHeight / 2
+        : 0;
     // Lines sit exactly like ^FB (first line at the block top with Konva's cap
     // pad); matches the Labelary preview so toggling it doesn't shift the text.
     const tbLineNodes = (extra?: Partial<BaseTextProps>) =>
       tbLines.map((line, i) => {
-        const startDots = blockLineStartDots(i, obj.props.rotation, 0, tbStep);
+        const startDots = offsetForVerticalAlign(
+          blockLineStartDots(i, obj.props.rotation, 0, tbStep),
+          obj.props.rotation,
+          verticalOffset,
+        );
         return (
           <Text
             key={`${fontVersion}-${i}`}
@@ -277,6 +373,12 @@ function TextFieldContent({
       });
     return (
       <>
+        {decorations({
+          x: dotsToPx(clip.x, scale, dpmm),
+          y: dotsToPx(clip.y, scale, dpmm),
+          width: dotsToPx(clip.width, scale, dpmm),
+          height: dotsToPx(clip.height, scale, dpmm),
+        })}
         {/* Overset ghost: the full value including the part the box clips,
             dimmed and editor-only, so the hidden text stays visible and the
             transformer (whole-text bounds) can still scale it. */}
@@ -300,7 +402,7 @@ function TextFieldContent({
   }
   const justify = blockJustify ?? "L";
   const indent = blockHangingIndent ?? 0;
-  const lineStepDots = blockLineStepDots(fontHeight, blockLineSpacing ?? 0, deviceFontId);
+  const lineStepDots = blockLineStepDots(fontHeight, blockLineSpacing, deviceFontId);
   // Wrap to the rendered block width; ^FB slot b: text exceeding blockLines
   // overprints onto the last line (matches Labelary), so pin overflow rows to
   // the last index rather than dropping them.
@@ -310,11 +412,34 @@ function TextFieldContent({
     dotsToPx(blockWidth, scale, dpmm),
     measureLinePx,
   ).map((line, i) => ({ line, row: Math.min(i, cap - 1) }));
+  const occupiedRows = Math.min(cap, lines.length);
+  const spareRowsHeight = Math.max(0, cap - occupiedRows) * lineStepDots;
+  const verticalOffset = obj.props.verticalAlign === "bottom"
+    ? spareRowsHeight
+    : obj.props.verticalAlign === "middle"
+      ? spareRowsHeight / 2
+      : 0;
   // Labelary centers / justifies as if a trailing space is present; feed the
   // rendered space width so both match the preview on scaled / device fonts.
   const spaceWidthDots = pxToDots(measureLinePx(" "), scale, dpmm);
   return (
     <>
+      {(() => {
+        const bounds = blockBoundsDots({
+          blockWidthDots: blockWidth,
+          blockLines: blockLines ?? 1,
+          blockLineSpacing,
+          fontHeight,
+          deviceFontId,
+          rotation: obj.props.rotation,
+        });
+        return decorations({
+          x: dotsToPx(bounds.x, scale, dpmm),
+          y: dotsToPx(bounds.y, scale, dpmm),
+          width: dotsToPx(bounds.width, scale, dpmm),
+          height: dotsToPx(bounds.height, scale, dpmm),
+        });
+      })()}
       {lines.flatMap(({ line, row }, i) => {
         const indentDots = zebraHangingIndentOffsetDots(row, indent);
         // Measure the rendered glyphs (same basis as the wrap) so justify
@@ -329,7 +454,11 @@ function TextFieldContent({
           const words = line.split(" ");
           const extraGap = zebraJustifyGapDots(lineWidthDots, effectiveBlockWidth, words.length - 1, isLast);
           if (extraGap > 0) {
-            const startDots = blockLineStartDots(row, obj.props.rotation, indentDots, lineStepDots);
+            const startDots = offsetForVerticalAlign(
+              blockLineStartDots(row, obj.props.rotation, indentDots, lineStepDots),
+              obj.props.rotation,
+              verticalOffset,
+            );
             const positions = blockJustifyWordPositions({
               words, rotation: obj.props.rotation, startDots,
               fontHeight, fontWidth, extraGapDots: extraGap,
@@ -348,7 +477,11 @@ function TextFieldContent({
           }
         }
         const alignOffsetDots = zebraAlignOffsetDots(lineWidthDots, effectiveBlockWidth, justify, spaceWidthDots);
-        const startDots = blockLineStartDots(row, obj.props.rotation, indentDots + alignOffsetDots, lineStepDots);
+        const startDots = offsetForVerticalAlign(
+          blockLineStartDots(row, obj.props.rotation, indentDots + alignOffsetDots, lineStepDots),
+          obj.props.rotation,
+          verticalOffset,
+        );
         return [
           <Text
             key={`${fontVersion}-${i}`}
@@ -363,11 +496,9 @@ function TextFieldContent({
   );
 }
 
-/** Dashed wrap frame for a selected ^FB block. In frame mode the invisible
- *  Rect anchors the Group's clientRect so the Transformer covers the full
- *  block (FO-aligned regardless of C/R justify); in glyph mode it is omitted
- *  so the handles hug the rendered text instead. The dashed outline is drawn
- *  via a sceneFunc Shape (zero clientRect) so it never inflates the bbox. */
+/** Dashed wrap frame for a selected text block. Frame and both modes measure
+ *  the Group to the full block; glyph mode hugs rendered text and draws the
+ *  separate frame outline. */
 function BlockWrapGuide({
   blockWidthDots,
   blockLines,
@@ -472,7 +603,14 @@ export function KonvaObject(props_: Props) {
   const dataset = useLabelStore(selectRenderDataset);
   const columnMapping = useLabelStore(selectRenderColumnMapping);
   const dataRenderMode = useLabelStore((s) => s.canvasSettings.dataRenderMode);
-  const obj = applyBindingToObject(previewed, variables, active, dataRenderMode, clock, ctrlParityFor(props_.obj));
+  const obj = applyBindingToObject(
+    previewed,
+    variables,
+    active,
+    dataRenderMode,
+    clock,
+    ctrlParityFor(props_.obj),
+  );
   const renderProps = obj === props_.obj ? props_ : { ...props_, obj };
 
   // Classify the ORIGINAL content: `obj` has had its markers resolved to print
@@ -539,11 +677,10 @@ function KonvaObjectInner({
   const requestContentEditorFocus = useLabelStore((s) => s.requestContentEditorFocus);
   const setSidebarTab = useLabelStore((s) => s.setSidebarTab);
   const selectObjects = useLabelStore((s) => s.selectObjects);
-  const blockDragMode = useLabelStore((s) => s.blockDragMode);
   const emptyPlaceholderColor = useBlankFieldWarns(obj.id) ? CANVAS_WARNING : colors.accent;
   // obj.x/y is the EM-bbox top-left; ZPL anchor delta is applied only
   // at the zplGenerator/zplParser boundary.
-  const baseMetrics = getTextRenderMetrics(obj, undefined, label);
+  const baseMetrics = getTextRenderMetrics(obj, undefined, label, dpmm);
   const textMetrics =
     baseMetrics && obj.type === "text"
       ? {
@@ -556,7 +693,7 @@ function KonvaObjectInner({
               : dotsToPx(obj.props.fontHeight, scale, dpmm) /
                   ZPL_FONT_HEIGHT_TO_CSS_RATIO,
             6,
-          ),
+          ) * baseMetrics.fontSizeScale,
         }
       : null;
 
@@ -628,12 +765,22 @@ function KonvaObjectInner({
     const deviceXOffPx = dotsToPx(textMetrics.xOffsetDots ?? 0, scale, dpmm);
     const deviceYOffPx = dotsToPx(textMetrics.yOffsetDots ?? 0, scale, dpmm);
     const deviceLetterSpacingPx = dotsToPx(textMetrics.letterSpacingDots ?? 0, scale, dpmm);
+    const styleLetterSpacingPx = dotsToPx(textMetrics.styleLetterSpacingDots, scale, dpmm);
+    const baselineShift = baselineShiftDots(
+      p.baselinePosition,
+      p.baselineShiftPt,
+      p.fontHeight,
+      dpmm,
+    );
     const zplRotationDeg: Record<typeof p.rotation, number> = {
       N: 0,
       R: 90,
       I: 180,
       B: 270,
     };
+    const rotationRadians = (zplRotationDeg[p.rotation] * Math.PI) / 180;
+    const baselineXOffPx = dotsToPx(baselineShift * Math.sin(rotationRadians), scale, dpmm);
+    const baselineYOffPx = dotsToPx(-baselineShift * Math.cos(rotationRadians), scale, dpmm);
 
     // Labelary ignores ^FP gap in V mode; mirror that on canvas while
     // still round-tripping the value through ZPL emit.
@@ -643,10 +790,10 @@ function KonvaObjectInner({
     const fpLetterSpacingPx =
       fpDirection !== "V" && fpCharGap > 0 ? dotsToPx(fpCharGap, scale, dpmm) : 0;
     let fpShiftXPx = 0;
-    if (fpDirection === "R" && content.length > 1) {
+    if (fpDirection === "R" && [...content].length > 1) {
       const anchorPadDots = obj.props.fontHeight * FPR_ANCHOR_LEFT_PADDING_RATIO;
       const reservedPx = dotsToPx(textMetrics.inkWidthDots - anchorPadDots, scale, dpmm);
-      const gapPx = (content.length - 1) * fpLetterSpacingPx;
+      const gapPx = ([...content].length - 1) * fpLetterSpacingPx;
       fpShiftXPx = -(reservedPx + gapPx);
     }
 
@@ -654,6 +801,10 @@ function KonvaObjectInner({
     // (white + difference, see base below); no self background, so the box
     // stays a separate object and the field round-trips with its own anchor.
     const reverseText = obj.type === "text" && obj.props.reverse && !obj.props.serial;
+    const textDecorations = [
+      obj.props.underline ? "underline" : "",
+      obj.props.strikethrough ? "line-through" : "",
+    ].filter(Boolean).join(" ");
 
     // Outer Group stays axis-aligned for the Transformer; rotation is
     // applied to the inner Text. Direct rotation on the transformer's
@@ -682,10 +833,15 @@ function KonvaObjectInner({
             fontSize: fontSizePx,
             fontFamily,
             fontStyle,
+            textDecoration: textDecorations || undefined,
             scaleX: fontScaleX,
             rotation: zplRotationDeg[p.rotation],
-            fill: reverseText ? "#ffffff" : "#000000",
+            fill: reverseText ? "#ffffff" : p.textColor ?? "#000000",
             globalCompositeOperation: reverseText ? "difference" : "source-over",
+            shadowColor: p.shadowColor,
+            shadowBlur: dotsToPx(pointSpacingToDots(p.shadowBlurPt, dpmm), scale, dpmm),
+            shadowOffsetX: dotsToPx(pointSpacingToDots(p.shadowOffsetXPt, dpmm), scale, dpmm),
+            shadowOffsetY: dotsToPx(pointSpacingToDots(p.shadowOffsetYPt, dpmm), scale, dpmm),
             // No glyph stroke under 'difference': the stroke pass inverts
             // against the fill (halo/hollow edges, #399); the transformer
             // frame still marks the selection, like reverseShapeStyle does
@@ -693,10 +849,15 @@ function KonvaObjectInner({
             stroke: isSelected && !reverseText ? colors.selection : undefined,
             strokeWidth: isSelected && !reverseText ? 1 : 0,
             name: isSelected && !reverseText ? CAPTURE_SELECTION : undefined,
-            letterSpacing: fpLetterSpacingPx + deviceLetterSpacingPx,
-            offsetXPx: fpShiftXPx + deviceXOffPx,
-            offsetYPx: deviceYOffPx,
+            letterSpacing: fpLetterSpacingPx + deviceLetterSpacingPx + styleLetterSpacingPx,
+            offsetXPx: fpShiftXPx + deviceXOffPx + baselineXOffPx,
+            offsetYPx: deviceYOffPx + baselineYOffPx,
           }}
+          highlightColor={p.highlightColor}
+          highlightWidthPx={dotsToPx(textMetrics.inkWidthDots, scale, dpmm)}
+          highlightHeightPx={dotsToPx(fontHeightDots * textMetrics.fontSizeScale, scale, dpmm)}
+          overline={p.overline}
+          overlineColor={reverseText ? "#ffffff" : p.textColor ?? "#000000"}
           scale={scale}
           dpmm={dpmm}
           fontVersion={fontVersion}
@@ -706,7 +867,14 @@ function KonvaObjectInner({
           <BlockWrapGuide
             blockWidthDots={obj.props.blockWidth}
             blockLines={obj.props.blockLines ?? 1}
-            blockLineSpacing={obj.props.blockLineSpacing ?? 0}
+            blockLineSpacing={
+              obj.props.lineHeightMultiplier === undefined
+                ? obj.props.blockLineSpacing ?? 0
+                : Math.round(
+                    effectiveFontHeightDots(textMetrics?.deviceFontId, obj.props.fontHeight) *
+                      (obj.props.lineHeightMultiplier - 1),
+                  )
+            }
             blockHeightDots={resolveTextMode(obj.props) === "tb" ? obj.props.blockHeight ?? obj.props.fontHeight : undefined}
             fontHeight={obj.props.fontHeight}
             fontId={textMetrics?.deviceFontId}
@@ -714,7 +882,7 @@ function KonvaObjectInner({
             scale={scale}
             dpmm={dpmm}
             color={colors.accent}
-            frameMeasured={blockDragMode !== "glyph"}
+            frameMeasured={obj.props.textResizeMode !== "glyph"}
           />
         )}
       </Group>

@@ -16,6 +16,7 @@ import { useDbConnectActions } from '../../hooks/useDbConnectActions';
 import { isCurrentDataContext, settleDatasetReplace } from '../../store/datasetActions';
 import { isDesktopShell } from '../../lib/platform';
 import { acceptAttr, CSV_FILTER } from '../../lib/fileDialogs';
+import { EXCEL_FILTER } from '../../lib/excel';
 import { DialogShell } from '../ui/DialogShell';
 import { CsvImportConfirmDialog } from './CsvImportConfirmDialog';
 import { SourcePickModal } from './SourcePickModal';
@@ -40,7 +41,14 @@ export function ConnectDataWizard() {
     confirmPendingImport,
     cancelPendingImport,
   } = useCsvImportActions(markLoaded);
-  const { openExcelPicker, pendingExcel, loadSheet, cancelExcelImport } = useExcelImportActions();
+  const {
+    excelInputRef,
+    handleExcelImport,
+    openExcelPicker,
+    pendingExcel,
+    loadSheet,
+    cancelExcelImport,
+  } = useExcelImportActions();
   const { openSqlitePicker, pendingSqlite, loadTable, cancelSqliteImport } = useSqliteConnectActions();
   const { loadFromDb } = useDbConnectActions();
   const [serverDriver, setServerDriver] = useState<'postgres' | 'mysql' | null>(null);
@@ -119,6 +127,13 @@ export function ConnectDataWizard() {
         className="hidden"
         onChange={handleCsvImport}
       />
+      <input
+        ref={excelInputRef}
+        type="file"
+        accept={acceptAttr(EXCEL_FILTER)}
+        className="hidden"
+        onChange={handleExcelImport}
+      />
 
       {step === 'source' && (
         <SourceStep
@@ -150,12 +165,13 @@ export function ConnectDataWizard() {
 
       {pendingExcel && isCurrentDataContext(pendingExcel.token) && (
         <SourcePickModal
-          key={pendingExcel.path}
+          key={pendingExcel.filename}
           titleText={pendingExcel.filename}
           titleAttr={pendingExcel.filename}
           label={t.variables.excelSheetLabel}
           options={pendingExcel.sheets}
-          onLoad={(sheet) => loadArmed(() => loadSheet(sheet))}
+          headerToggleLabel={t.variables.csvHasHeaderRow}
+          onLoad={(sheet, hasHeaderRow) => loadArmed(() => loadSheet(sheet, hasHeaderRow))}
           onCancel={cancelExcelImport}
         />
       )}
@@ -195,7 +211,7 @@ function SourceStep({
         <SourceCard
           icon={<DocumentIcon className="w-4 h-4" />}
           label={tc.excel}
-          onClick={isDesktopShell ? onPickExcel : undefined}
+          onClick={onPickExcel}
         />
         <SourceCard
           icon={<CircleStackIcon className="w-4 h-4" />}
@@ -217,8 +233,7 @@ function SourceStep({
   );
 }
 
-/** A card without a handler renders disabled with the desktop-only note (every
- *  source is implemented; only the web shell lacks the Rust side). */
+/** A card without a handler renders disabled with the desktop-only note. */
 function SourceCard({
   icon,
   label,

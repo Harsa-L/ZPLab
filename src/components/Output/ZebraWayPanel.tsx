@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { errorMessage } from "../../lib/errorMessage";
+import { DesignScriptExecutionError } from "@zplab/core/lib/designScripts";
 import { useT } from "../../hooks/useT";
 import { Select } from "../ui/Select";
 import { primaryButtonCls } from "../ui/formStyles";
 import { sendViaBrowserPrint, sendViaNetwork } from "../../lib/zebraPrint";
 import { isDesktopShell } from "../../lib/platform";
 import { needsRawChannel, resolveQueryTarget, type PrintTransport } from "../../lib/printTarget";
-import { useLabelStore, selectEffectivePreviewProvider, selectPrinterReading } from "../../store/labelStore";
+import { useLabelStore, selectPrinterReading } from "../../store/labelStore";
 import { sendZplLocal } from "../../lib/localPrint";
 import { sendZplUsb, setupUsbAccess } from "../../lib/usbPrint";
 import { pickerOptions } from "../../hooks/usePrintDevices";
@@ -72,9 +73,8 @@ export function ZebraWayPanel({ zpl, way, devices }: { zpl: () => string; way: P
   const t = useT();
   const printTarget = useLabelStore((s) => s.printTarget);
   const host = printTarget.host;
-  const renderer = useLabelStore(selectEffectivePreviewProvider);
   const checking = useLabelStore(selectPrinterReading);
-  const locked = checking && needsRawChannel(way, renderer);
+  const locked = checking && needsRawChannel(way);
   const [netStatus, setNetStatus] = useState<Status>({ type: "idle" });
 
   const { bp, local, usb } = devices;
@@ -90,11 +90,22 @@ export function ZebraWayPanel({ zpl, way, devices }: { zpl: () => string; way: P
   const usbViewStatus = withListError(usbStatus, usb.error);
   const localViewStatus = withListError(localStatus, local.error);
   const bpViewStatus = withListError(bpStatus, bp.error && t.zebraPrint.agentNotFound);
+  const scriptOutput = (setStatus: (status: Status) => void): string | null => {
+    try {
+      return zpl();
+    } catch (error) {
+      if (!(error instanceof DesignScriptExecutionError)) throw error;
+      setStatus({ type: "error", message: error.message });
+      return null;
+    }
+  };
 
   async function handleNetworkSend() {
     const target = useLabelStore.getState().printTarget;
+    const output = scriptOutput(setNetStatus);
+    if (output === null) return;
     setNetStatus({ type: "sending" });
-    const result = await sendViaNetwork(target.host, target.port, zpl());
+    const result = await sendViaNetwork(target.host, target.port, output);
     switch (result.kind) {
       case "sent":
         setNetStatus({ type: "success", message: t.zebraPrint.success });
@@ -131,9 +142,11 @@ export function ZebraWayPanel({ zpl, way, devices }: { zpl: () => string; way: P
   async function handleBrowserPrintSend() {
     const device = bp.devices.find((d) => d.uid === bp.selectedId);
     if (!device) return;
+    const output = scriptOutput(setBpStatus);
+    if (output === null) return;
     setBpStatus({ type: "sending" });
     try {
-      await sendViaBrowserPrint(device, zpl());
+      await sendViaBrowserPrint(device, output);
       setBpStatus({ type: "success", message: t.zebraPrint.success });
     } catch (e) {
       setBpStatus({
@@ -145,8 +158,10 @@ export function ZebraWayPanel({ zpl, way, devices }: { zpl: () => string; way: P
 
   async function handleLocalSend() {
     if (!local.selectedId) return;
+    const output = scriptOutput(setLocalStatus);
+    if (output === null) return;
     setLocalStatus({ type: "sending" });
-    const result = await sendZplLocal(local.selectedId, zpl());
+    const result = await sendZplLocal(local.selectedId, output);
     if (result.kind === "sent") {
       setLocalStatus({ type: "success", message: t.zebraPrint.success });
     } else {
@@ -156,8 +171,10 @@ export function ZebraWayPanel({ zpl, way, devices }: { zpl: () => string; way: P
 
   async function handleUsbSend() {
     if (!usb.selectedId) return;
+    const output = scriptOutput(setUsbStatus);
+    if (output === null) return;
     setUsbStatus({ type: "sending" });
-    const result = await sendZplUsb(usb.selectedId, zpl());
+    const result = await sendZplUsb(usb.selectedId, output);
     switch (result.kind) {
       case "sent":
         setUsbNeedsSetup(false);

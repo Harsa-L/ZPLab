@@ -1,3 +1,5 @@
+import en from './en';
+
 const bg = {
   palette: {
     heading: 'Обекти',
@@ -464,6 +466,7 @@ const bg = {
     adjustedFmt: '{n} поле(та) ще бъдат ограничени или подравнени и може да не се мащабират точно.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Предупреждения',
     offLabelOutside: 'Извън етикета',
     offLabelClipped: 'Отрязано в края',
@@ -1289,6 +1292,7 @@ const bg = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Съдържание',
       fontHeight: 'Височина',
       fontWidth: 'Ширина',
@@ -2012,6 +2016,7 @@ const bg = {
     usbNotFound: 'USB принтерът не е намерен, включете го отново и обновете.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Експорт на PDF',
     progressFmt: 'Рендиране на етикет {i} от {n}…',
     cancel: 'Отказ',

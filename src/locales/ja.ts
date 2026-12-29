@@ -1,3 +1,5 @@
+import en from './en';
+
 const ja = {
   palette: {
     heading: 'オブジェクト',
@@ -464,6 +466,7 @@ const ja = {
     adjustedFmt: '{n} 個のフィールドはクランプまたはスナップされ、正確に拡大縮小されない場合があります。',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: '警告',
     offLabelOutside: 'ラベルの外',
     offLabelClipped: '端で切れています',
@@ -1289,6 +1292,7 @@ const ja = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'コンテンツ',
       fontHeight: '高さ',
       fontWidth: '幅',
@@ -2012,6 +2016,7 @@ const ja = {
     usbNotFound: 'USBプリンターが見つかりません。再接続して更新してください。',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'PDF エクスポート',
     progressFmt: 'ラベル {i}/{n} をレンダリング中…',
     cancel: 'キャンセル',

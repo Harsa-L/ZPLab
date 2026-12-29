@@ -9,7 +9,8 @@ import type { LabelObject } from "../types/Group";
 import { isGroup } from "../types/Group";
 
 import { newId } from "./ids";
-type FontLabel = Pick<LabelConfig, "customFonts" | "defaultFontId">;
+type FontLabel = Pick<LabelConfig, "customFonts" | "defaultFontId"> &
+  Partial<Pick<LabelConfig, "dpmm" | "jmDensity">>;
 
 /** Minimal text shape the geometry needs; works on typed and migrated data. */
 interface TextLike {

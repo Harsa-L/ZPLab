@@ -1,3 +1,5 @@
+import en from './en';
+
 const fi = {
   palette: {
     heading: 'Objektit',
@@ -464,6 +466,7 @@ const fi = {
     adjustedFmt: '{n} kenttää rajataan tai kiinnitetään, eikä se ehkä skaalaudu tarkasti.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Varoitukset',
     offLabelOutside: 'Etiketin ulkopuolella',
     offLabelClipped: 'Leikkautuu reunasta',
@@ -1289,6 +1292,7 @@ const fi = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Sisältö',
       fontHeight: 'Korkeus',
       fontWidth: 'Leveys',
@@ -2012,6 +2016,7 @@ const fi = {
     usbNotFound: 'USB-tulostinta ei löytynyt. Kytke se uudelleen ja päivitä.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Vie PDF',
     progressFmt: 'Piirretään tarraa {i}/{n}…',
     cancel: 'Peruuta',

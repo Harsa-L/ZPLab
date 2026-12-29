@@ -84,7 +84,7 @@ export function FpSettings({ props: p, onChange }: Props) {
       <Tooltip content={gapDisabled ? t.registry.text.fpCharGapVHint : undefined} className="w-full">
         <div>
           <UnitNumberInput
-            label={t.registry.text.fpCharGap}
+            label={t.registry.text.canvasTextFormatting.characterSpacing}
             scope="page"
             valueDots={p.fpCharGap}
             minDots={0}

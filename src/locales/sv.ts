@@ -1,3 +1,5 @@
+import en from './en';
+
 const sv = {
   palette: {
     heading: 'Objekt',
@@ -464,6 +466,7 @@ const sv = {
     adjustedFmt: '{n} fält begränsas eller fästs och skalas kanske inte exakt.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Varningar',
     offLabelOutside: 'Utanför etiketten',
     offLabelClipped: 'Beskuren vid kanten',
@@ -1289,6 +1292,7 @@ const sv = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Innehåll',
       fontHeight: 'Höjd',
       fontWidth: 'Bredd',
@@ -2012,6 +2016,7 @@ const sv = {
     usbNotFound: 'USB-skrivaren hittades inte. Anslut den igen och uppdatera.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Exportera PDF',
     progressFmt: 'Renderar etikett {i} av {n}…',
     cancel: 'Avbryt',

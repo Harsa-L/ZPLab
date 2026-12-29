@@ -1,5 +1,3 @@
-import type { PreviewProvider } from "../store/slices/uiSlice";
-
 export type PrintTransport = "network" | "browserprint" | "local" | "usb";
 
 /** A way out of the output dialog. The system dialog hands a rendered label to the operating system, so it
@@ -57,9 +55,9 @@ export function offeredWays(desktop: boolean, present: { local: boolean; usb: bo
   return [...offeredTransports(desktop, present), ...(renderable ? ["system" as const] : [])];
 }
 
-/** The ways a status read blocks, plus the system dialog while the printer itself renders. */
-export function needsRawChannel(way: PrintWay, renderer: PreviewProvider): boolean {
-  return way === "network" || way === "usb" || (way === "system" && renderer === "printer");
+/** The ways that send bytes to or query the printer directly. System print uses the OS spooler. */
+export function needsRawChannel(way: PrintWay): boolean {
+  return way === "network" || way === "usb";
 }
 
 /** The stored way when the build offers it, else the network form, without rewriting the choice. */

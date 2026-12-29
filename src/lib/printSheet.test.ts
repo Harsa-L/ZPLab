@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { printLabel, printReplaced } from "./printSheet";
+import { printLabel as printLabelWithSize, printReplaced } from "./printSheet";
 
 const decodes = () => Object.defineProperty(HTMLImageElement.prototype, "decode", { value: () => Promise.resolve(), configurable: true });
+const printLabel = (url: string) => printLabelWithSize(url, { widthMm: 100, heightMm: 150 });
 
 describe("printLabel", () => {
   let revoked: string[];
   let imgs: HTMLImageElement[];
   let sheetSrc: string | null;
+  let imageDimensions: { width: string; height: string } | null;
+  let pageSizeRule: string | null;
   let sheetsAtPrint = 0;
   let print: ReturnType<typeof vi.fn>;
   const armed = () => document.documentElement.classList.contains("printing-label");
@@ -19,7 +22,10 @@ describe("printLabel", () => {
     return img;
   };
   const seen = () => {
-    sheetSrc = document.querySelector<HTMLImageElement>(".print-sheet img")?.src ?? null;
+    const image = document.querySelector<HTMLImageElement>(".print-sheet img");
+    sheetSrc = image?.src ?? null;
+    imageDimensions = image ? { width: image.style.width, height: image.style.height } : null;
+    pageSizeRule = document.getElementById("zplab-print-page-size")?.textContent ?? null;
     sheetsAtPrint = sheets();
   };
   const announcesAfterprint = () => {
@@ -40,6 +46,8 @@ describe("printLabel", () => {
     revoked = [];
     imgs = [];
     sheetSrc = null;
+    imageDimensions = null;
+    pageSizeRule = null;
     sheetsAtPrint = 0;
     vi.useFakeTimers();
     vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => revoked.push(url));
@@ -73,9 +81,20 @@ describe("printLabel", () => {
 
     expect(print).toHaveBeenCalledOnce();
     expect(sheetSrc).toBe("blob:label");
+    expect(imageDimensions).toEqual({ width: "100mm", height: "150mm" });
+    expect(pageSizeRule).toContain("size: 100mm 150mm");
     expect(armed()).toBe(false);
     expect(sheets()).toBe(0);
+    expect(document.getElementById("zplab-print-page-size")).toBeNull();
     expect(revoked).toEqual(["blob:label"]);
+  });
+
+  it("rejects invalid physical sizes and releases the supplied image URL", async () => {
+    await expect(
+      printLabelWithSize("blob:invalid", { widthMm: 0, heightMm: 150 }),
+    ).rejects.toThrow("positive width and height");
+    expect(revoked).toEqual(["blob:invalid"]);
+    expect(print).not.toHaveBeenCalled();
   });
 
   it("leaves nothing listening once the job is through", async () => {

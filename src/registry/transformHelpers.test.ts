@@ -5,10 +5,12 @@ describe("resolveBlockResizeMode", () => {
   it("returns the panel mode unchanged when Alt is not held", () => {
     expect(resolveBlockResizeMode("frame", false)).toBe("frame");
     expect(resolveBlockResizeMode("glyph", false)).toBe("glyph");
+    expect(resolveBlockResizeMode("both", false)).toBe("both");
   });
 
   it("flips the panel mode while Alt is held", () => {
     expect(resolveBlockResizeMode("frame", true)).toBe("glyph");
     expect(resolveBlockResizeMode("glyph", true)).toBe("frame");
+    expect(resolveBlockResizeMode("both", true)).toBe("frame");
   });
 });

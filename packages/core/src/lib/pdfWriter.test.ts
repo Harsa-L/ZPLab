@@ -41,6 +41,40 @@ describe("writePdf", () => {
     expect(text).toContain("q 141.73 0 0 85.04 0 0 cm /Im0 Do Q");
   });
 
+  it("places multiple label rasters at physical positions on one sheet", () => {
+    const pdf = writePdf([{
+      widthMm: 210,
+      heightMm: 297,
+      images: [
+        { width: 16, height: 8, mono: new Uint8Array(16), xMm: 5, yMm: 6, widthMm: 50, heightMm: 30 },
+        { width: 16, height: 8, mono: new Uint8Array(16), xMm: 57, yMm: 6, widthMm: 50, heightMm: 30 },
+      ],
+    }], { producer: "ZPLab" });
+    const text = latin1(pdf);
+
+    expect(text).toContain("/MediaBox [0 0 595.28 841.89]");
+    expect(text).toContain("/Im0 4 0 R /Im1 5 0 R");
+    expect(text).toContain("q 141.73 0 0 85.04 14.17 739.84 cm /Im0 Do Q");
+    expect(text).toContain("q 141.73 0 0 85.04 161.57 739.84 cm /Im1 Do Q");
+    const xrefAt = Number(/startxref\n(\d+)\n%%EOF/.exec(text)![1]);
+    const xrefLines = text.slice(xrefAt).split("\n");
+    const objectCount = Number(xrefLines[1]?.split(" ")[1]);
+    const entries = xrefLines.slice(2, 2 + objectCount);
+    expect(entries).toHaveLength(objectCount);
+    entries.slice(1).forEach((entry, i) => {
+      const offset = Number(entry.slice(0, 10));
+      expect(text.slice(offset).startsWith(`${i + 1} 0 obj\n`)).toBe(true);
+    });
+  });
+
+  it("rejects a sheet image outside its physical page", () => {
+    expect(() => writePdf([{
+      widthMm: 100,
+      heightMm: 100,
+      images: [{ width: 16, height: 8, mono: new Uint8Array(16), xMm: 90, yMm: 10, widthMm: 20, heightMm: 30 }],
+    }], { producer: "ZPLab" })).toThrow("an image placement must fit within its page");
+  });
+
   it("escapes ASCII metadata, carries other scripts as UTF-16 and refuses what it cannot lay out", () => {
     const text = latin1(writePdf([page(0)], { producer: "ZP(L)ab\\", title: "Étiquette", subject: "ラベル" }));
     expect(text).toContain("/Producer (ZP\\(L\\)ab\\\\)");

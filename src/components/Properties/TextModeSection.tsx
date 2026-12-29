@@ -10,7 +10,7 @@ import { fieldGridCols, fieldGridCell } from "../ui/formStyles";
 import { FB_DEFAULTS } from "@zplab/core/lib/textBlock";
 import { resolveTextMode, type TextMode, type TextProps } from "@zplab/core/registry/text";
 import { resolveDeviceFontId } from "@zplab/core/lib/customFonts";
-import { blockLinesForHeightDots, blockStackHeightDots } from "@zplab/core/lib/zebraTextLayout";
+import { blockLinesForHeightDots, blockStackHeightDots, tbOverflowLines } from "@zplab/core/lib/zebraTextLayout";
 import { useLabelStore } from "../../store/labelStore";
 
 type IconType = typeof MinusIcon;
@@ -36,6 +36,16 @@ export function TextModeSection({
   const label = useLabelStore((s) => s.label);
   const mode = resolveTextMode(p);
   const deviceFontId = resolveDeviceFontId(p.fontId, p.printerFontName, label);
+  const tbOverflow = mode === "tb" && p.blockWidth && p.blockHeight
+    ? tbOverflowLines(
+        p.content,
+        p.blockWidth,
+        p.blockHeight,
+        p.fontHeight,
+        p.fontWidth,
+        deviceFontId,
+      )
+    : null;
 
   const setMode = (next: TextMode) => {
     if (next === mode) return;
@@ -114,11 +124,17 @@ export function TextModeSection({
         ))}
       </div>
 
+      {mode !== "normal" && (
+        <BlockDragModeToggle
+          value={p.textResizeMode ?? "frame"}
+          onChange={(textResizeMode) => onChange({ textResizeMode })}
+        />
+      )}
+
       {mode === "fb" && <BlockTextSettings props={p} onChange={onChange} />}
 
       {mode === "tb" && (
         <div className="flex flex-col gap-3">
-          <BlockDragModeToggle />
           <div className={`grid grid-cols-2 ${fieldGridCols}`}>
             <UnitNumberInput
               label={t.registry.text.blockWidth}
@@ -140,6 +156,13 @@ export function TextModeSection({
             />
           </div>
           <p className="text-[10px] text-muted">{t.registry.text.textBlockFirmwareHint}</p>
+          {tbOverflow && (
+            <p className="font-mono text-[10px] text-warning">
+              {t.registry.text.blockLinesExceededFmt
+                .replaceAll("{n}", String(tbOverflow.contentLines))
+                .replaceAll("{max}", String(tbOverflow.maxLines))}
+            </p>
+          )}
         </div>
       )}
     </SectionCard>

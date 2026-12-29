@@ -1,3 +1,5 @@
+import en from './en';
+
 const hu = {
   palette: {
     heading: 'Objektumok',
@@ -464,6 +466,7 @@ const hu = {
     adjustedFmt: '{n} mező korlátozásra vagy illesztésre kerül, és előfordulhat, hogy nem pontosan méreteződik.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Figyelmeztetések',
     offLabelOutside: 'Címkén kívül',
     offLabelClipped: 'Szélén levágva',
@@ -1289,6 +1292,7 @@ const hu = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Tartalom',
       fontHeight: 'Magasság',
       fontWidth: 'Szélesség',
@@ -2012,6 +2016,7 @@ const hu = {
     usbNotFound: 'Az USB-nyomtató nem található. Csatlakoztassa újra, és frissítsen.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'PDF exportálása',
     progressFmt: '{i}. címke renderelése {n}-ből…',
     cancel: 'Mégse',

@@ -1,3 +1,5 @@
+import en from './en';
+
 const da = {
   palette: {
     heading: 'Objekter',
@@ -464,6 +466,7 @@ const da = {
     adjustedFmt: '{n} felt(er) bliver begrænset eller fastgjort og skaleres muligvis ikke nøjagtigt.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Advarsler',
     offLabelOutside: 'Uden for etiketten',
     offLabelClipped: 'Beskåret ved kanten',
@@ -1289,6 +1292,7 @@ const da = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Indhold',
       fontHeight: 'Højde',
       fontWidth: 'Bredde',
@@ -2012,6 +2016,7 @@ const da = {
     usbNotFound: 'USB-printer ikke fundet. Tilslut den igen, og opdater.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Eksportér PDF',
     progressFmt: 'Gengiver etiket {i} af {n}…',
     cancel: 'Annuller',

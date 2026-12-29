@@ -44,10 +44,34 @@ export interface TextProps {
   fontHeight: number;
   fontWidth: number;
   rotation: ZplRotation;
+  /** Local-canvas family override; printer font selection remains independent. */
+  canvasFontFamily?: string;
+  fontWeight?: 400 | 500 | 600 | 700 | 800;
+  fontStyle?: "normal" | "italic" | "oblique";
+  textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
+  verticalAlign?: "top" | "middle" | "bottom";
+  baselinePosition?: "normal" | "superscript" | "subscript";
+  baselineShiftPt?: number;
+  letterSpacingPt?: number;
+  lineHeightMultiplier?: number;
+  textColor?: string;
+  highlightColor?: string;
+  shadowColor?: string;
+  shadowOffsetXPt?: number;
+  shadowOffsetYPt?: number;
+  shadowBlurPt?: number;
+  /** Canvas-only emphasis. Native ZPL has no portable rich-text equivalent. */
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  overline?: boolean;
   reverse?: boolean;
   /** Stored only for 'tb' (the one mode blockWidth can't disambiguate from
    *  ^FB). See `resolveTextMode`. */
   textMode?: TextMode;
+  /** Canvas handle behavior for a ^FB/^TB block. Not emitted to ZPL. */
+  textResizeMode?: "frame" | "glyph" | "both";
   /** The `DEVICE:NAME.EXT` operand of a direct `^A@` reference, device included where the
    *  stream named one. `fontId` wins at emit. */
   printerFontName?: string;
@@ -85,13 +109,86 @@ export interface TextProps {
   preSerialContent?: string;
 }
 
+export const CANVAS_TEXT_TYPOGRAPHY_KEYS: ReadonlySet<string> = new Set([
+  "canvasFontFamily",
+  "fontWeight",
+  "fontStyle",
+  "textTransform",
+  "verticalAlign",
+  "baselinePosition",
+  "baselineShiftPt",
+  "letterSpacingPt",
+  "lineHeightMultiplier",
+  "textColor",
+  "highlightColor",
+  "shadowColor",
+  "shadowOffsetXPt",
+  "shadowOffsetYPt",
+  "shadowBlurPt",
+  "bold",
+  "italic",
+  "underline",
+  "strikethrough",
+  "overline",
+]);
+
+/** Typography overrides that are only represented by the local canvas, not portable ZPL. */
+export function hasCanvasOnlyTypography(
+  props: Partial<TextProps>,
+): boolean {
+  return (
+    (typeof props.canvasFontFamily === "string" && props.canvasFontFamily.trim() !== "") ||
+    props.fontWeight !== undefined ||
+    (props.fontStyle !== undefined && props.fontStyle !== "normal") ||
+    (props.textTransform !== undefined && props.textTransform !== "none") ||
+    (props.verticalAlign !== undefined && props.verticalAlign !== "top") ||
+    (props.baselinePosition !== undefined && props.baselinePosition !== "normal") ||
+    (props.baselineShiftPt !== undefined && props.baselineShiftPt !== 0) ||
+    (props.letterSpacingPt !== undefined && props.letterSpacingPt !== 0) ||
+    (props.lineHeightMultiplier !== undefined && props.lineHeightMultiplier !== 1) ||
+    (typeof props.textColor === "string" && props.textColor.toLowerCase() !== "#000000") ||
+    props.highlightColor !== undefined ||
+    props.shadowColor !== undefined ||
+    (props.shadowOffsetXPt !== undefined && props.shadowOffsetXPt !== 0) ||
+    (props.shadowOffsetYPt !== undefined && props.shadowOffsetYPt !== 0) ||
+    (props.shadowBlurPt !== undefined && props.shadowBlurPt !== 0) ||
+    props.bold === true ||
+    props.bold === false ||
+    props.italic === true ||
+    props.underline === true ||
+    props.strikethrough === true ||
+    props.overline === true
+  );
+}
+
 export const TEXT_PROP_SPECS: PropSpecs<TextProps> = {
   content: { type: 'string' },
   fontHeight: { type: 'number', scale: 'dots' },
   fontWidth: { type: 'number', scale: 'dotsMin0' },
   rotation: ROTATION_SPEC,
+  canvasFontFamily: { type: 'string' },
+  fontWeight: { type: 'number', values: [400, 500, 600, 700, 800], integer: true, scale: 'never' },
+  fontStyle: { type: 'string', values: ["normal", "italic", "oblique"] },
+  textTransform: { type: 'string', values: ["none", "uppercase", "lowercase", "capitalize"] },
+  verticalAlign: { type: 'string', values: ["top", "middle", "bottom"] },
+  baselinePosition: { type: 'string', values: ["normal", "superscript", "subscript"] },
+  baselineShiftPt: { type: 'number', min: -144, max: 144, scale: 'never' },
+  letterSpacingPt: { type: 'number', min: -2, max: 10, scale: 'never' },
+  lineHeightMultiplier: { type: 'number', min: 0.8, max: 3, scale: 'never' },
+  textColor: { type: 'string' },
+  highlightColor: { type: 'string' },
+  shadowColor: { type: 'string' },
+  shadowOffsetXPt: { type: 'number', min: -144, max: 144, scale: 'never' },
+  shadowOffsetYPt: { type: 'number', min: -144, max: 144, scale: 'never' },
+  shadowBlurPt: { type: 'number', min: 0, max: 144, scale: 'never' },
+  bold: { type: 'boolean' },
+  italic: { type: 'boolean' },
+  underline: { type: 'boolean' },
+  strikethrough: { type: 'boolean' },
+  overline: { type: 'boolean' },
   reverse: { type: 'boolean' },
   textMode: { type: 'string', values: TEXT_MODES },
+  textResizeMode: { type: 'string', values: ["frame", "glyph", "both"] },
   printerFontName: { type: 'string' },
   fontId: { type: 'string' },
   blockWidth: { type: 'number', scale: 'dots' },
@@ -137,12 +234,13 @@ export const text: ObjectTypeCore<TextProps> = {
   preflight: (obj, ctx) => {
     const p = obj.props;
     const mode = resolveTextMode(p);
-    if (mode === "normal") return [];
+    const findings = hasCanvasOnlyTypography(p) ? [{ kind: "canvasTypography" as const }] : [];
+    if (mode === "normal") return findings;
     const deviceFontId = resolveDeviceFontId(p.fontId, p.printerFontName, ctx.label);
     const lineWidth = (line: string) =>
       blockLineWidthDots(line, p.fontHeight, p.fontWidth ?? 0, deviceFontId);
     if (isBlockTooNarrow(p.blockWidth ?? 0, p.fontHeight, p.fontWidth ?? 0, deviceFontId)) {
-      return [{ kind: "blockTooNarrow" }];
+      return [...findings, { kind: "blockTooNarrow" as const }];
     }
     // ^FB honours newlines as hard breaks; ^TB collapses them to spaces (mirrors
     // encodeTbContent), so wrap the collapsed form there to avoid false overset.
@@ -155,7 +253,7 @@ export const text: ObjectTypeCore<TextProps> = {
       mode === "fb"
         ? lines.length > (p.blockLines ?? 1)
         : (p.blockHeight ?? 0) > 0 && tbHeight > (p.blockHeight ?? 0);
-    return overset ? [{ kind: "textOverset" }] : [];
+    return overset ? [...findings, { kind: "textOverset" as const }] : findings;
   },
   // Rectangle resize: corner drag updates fontHeight from sy and
   // fontWidth from sx independently. fontWidth=0 in storage is the
@@ -203,25 +301,29 @@ export const text: ObjectTypeCore<TextProps> = {
     const oldW = obj.props.fontWidth > 0 ? obj.props.fontWidth : oldH;
     const mode = resolveTextMode(obj.props);
     const { esx, esy } = effectiveScale(obj.props.rotation, ctx);
-    // Frame mode (^FB/^TB blocks, default): the box is the wrap frame, so X
-    // grows blockWidth (reflow); Y grows the line cap (^FB) or the clip height
-    // (^TB). Glyph mode (and plain text): X/Y stretch the font. The canvas
-    // picks the mode from the toggle, with Alt as a per-drag override.
-    const frameMode = mode !== "normal" && ctx.resizeMode !== "glyph";
-    if (frameMode) {
+    // Frame mode edits only the layout box; glyph mode only scales the font.
+    // Both scales glyphs with the frame. ^FB's line count stays fixed in both
+    // mode so its derived height grows with the font instead of growing twice.
+    const resizeMode = mode === "normal" ? "glyph" : ctx.resizeMode ?? "frame";
+    const changes: Partial<TextProps> = {};
+    if (mode !== "normal" && resizeMode !== "glyph") {
       const oldBW = obj.props.blockWidth ?? 1;
-      const blockWidth = Math.max(1, ctx.snap(Math.round(oldBW * esx)));
+      changes.blockWidth = Math.max(1, ctx.snap(Math.round(oldBW * esx)));
       if (mode === "tb") {
         const oldBH = obj.props.blockHeight ?? oldH;
-        return { blockWidth, blockHeight: Math.max(1, ctx.snap(Math.round(oldBH * esy))) };
+        changes.blockHeight = Math.max(1, ctx.snap(Math.round(oldBH * esy)));
+      } else if (resizeMode === "frame") {
+        const oldLines = obj.props.blockLines ?? 1;
+        changes.blockLines = Math.max(1, Math.round(oldLines * esy));
+      } else if (obj.props.blockLineSpacing !== undefined) {
+        changes.blockLineSpacing = Math.round(obj.props.blockLineSpacing * esy);
       }
-      const oldLines = obj.props.blockLines ?? 1;
-      return { blockWidth, blockLines: Math.max(1, Math.round(oldLines * esy)) };
     }
-    return {
-      fontHeight: Math.max(1, ctx.snap(Math.round(oldH * esy))),
-      fontWidth: Math.max(1, ctx.snap(Math.round(oldW * esx))),
-    };
+    if (resizeMode !== "frame") {
+      changes.fontHeight = Math.max(1, ctx.snap(Math.round(oldH * esy)));
+      changes.fontWidth = Math.max(1, ctx.snap(Math.round(oldW * esx)));
+    }
+    return changes;
   },
 
   toZPL: (obj, ctx) => {

@@ -1,3 +1,5 @@
+import en from './en';
+
 const it = {
   palette: {
     heading: 'Oggetti',
@@ -464,6 +466,7 @@ const it = {
     adjustedFmt: '{n} campo/i verranno limitati o agganciati e potrebbero non ridimensionarsi esattamente.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Avvisi',
     offLabelOutside: "Fuori dall'etichetta",
     offLabelClipped: 'Tagliato al bordo',
@@ -1289,6 +1292,7 @@ const it = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Contenuto',
       fontHeight: 'Altezza',
       fontWidth: 'Larghezza',
@@ -2012,6 +2016,7 @@ const it = {
     usbNotFound: 'Stampante USB non trovata, ricollegala e aggiorna.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Esporta PDF',
     progressFmt: "Rendering dell'etichetta {i} di {n}…",
     cancel: 'Annulla',

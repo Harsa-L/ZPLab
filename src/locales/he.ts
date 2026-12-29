@@ -1,3 +1,5 @@
+import en from './en';
+
 const he = {
   palette: {
     heading: 'אובייקטים',
@@ -464,6 +466,7 @@ const he = {
     adjustedFmt: '{n} שדות יוגבלו או ייצמדו ועשויים שלא לשנות קנה מידה במדויק.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'אזהרות',
     offLabelOutside: 'מחוץ לתווית',
     offLabelClipped: 'נחתך בקצה',
@@ -1289,6 +1292,7 @@ const he = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'תוכן',
       fontHeight: 'גובה',
       fontWidth: 'רוחב',
@@ -2012,6 +2016,7 @@ const he = {
     usbNotFound: 'מדפסת ה-USB לא נמצאה, חבר אותה מחדש ורענן.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'ייצוא PDF',
     progressFmt: 'מעבד תווית {i} מתוך {n}…',
     cancel: 'ביטול',

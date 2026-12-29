@@ -11,21 +11,31 @@ interface Props {
   /** Field label for the single choice (worksheet / table). */
   label: string;
   options: string[];
-  onLoad: (value: string) => Promise<boolean>;
+  headerToggleLabel?: string;
+  onLoad: (value: string, hasHeaderRow: boolean) => Promise<boolean>;
   onCancel: () => void;
 }
 
 /** Pick one entry from a source (excel worksheet, sqlite table) then Load.
  *  Always shown so a dataset replace takes a deliberate Load click. */
-export function SourcePickModal({ titleText, titleAttr, label, options, onLoad, onCancel }: Props) {
+export function SourcePickModal({
+  titleText,
+  titleAttr,
+  label,
+  options,
+  headerToggleLabel,
+  onLoad,
+  onCancel,
+}: Props) {
   const tv = useT().variables;
   const [value, setValue] = useState(() => options[0] ?? '');
+  const [hasHeaderRow, setHasHeaderRow] = useState(true);
   const [loading, setLoading] = useState(false);
 
   const handleLoad = () => {
     if (value === '') return;
     setLoading(true);
-    void onLoad(value).then((ok) => {
+    void onLoad(value, hasHeaderRow).then((ok) => {
       if (!ok) setLoading(false);
     });
   };
@@ -60,6 +70,17 @@ export function SourcePickModal({ titleText, titleAttr, label, options, onLoad, 
           onChange={setValue}
           groups={[{ options: options.map((o) => ({ value: o, label: o })) }]}
         />
+        {headerToggleLabel && (
+          <label className="mt-2 inline-flex items-center gap-2 text-[10px] text-text">
+            <input
+              type="checkbox"
+              checked={hasHeaderRow}
+              onChange={(event) => setHasHeaderRow(event.currentTarget.checked)}
+              className="accent-accent"
+            />
+            {headerToggleLabel}
+          </label>
+        )}
       </div>
 
       <div className="flex justify-end items-center gap-2 px-4 py-3 border-t border-border">

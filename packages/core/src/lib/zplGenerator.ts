@@ -2,7 +2,7 @@ import { mmToDots } from './coordinates';
 import { CONTROL_BYTES_RE } from './binaryText';
 import { unsafeRawFieldSpans } from './zplParser/helpers';
 import { rewriteRawFieldSpans } from './zplParser/decoders/gfa';
-import { getEntry, usesPlainCode128Escape, BARCODE_1D_TYPES } from '../registry';
+import { getEntry, usesPlainCode128Escape, BARCODE_1D_TYPES, ctrlParityFor } from '../registry';
 import { fdField, stripZplCommandChars, GRAPHIC_ANCHOR_TYPES, printerAnchoredX } from '../registry/zplHelpers';
 import { stripZplParamChars } from './zplParams';
 import { isRecallableFormatPath, storageKey, storageRefMatchesPath } from './storagePath';
@@ -13,7 +13,13 @@ import {
   pickEmbedChar,
 } from './fnTemplate';
 import { hasClockMarkers, pickClockChars } from './fcTemplate';
-import { boundColumnIndex, getObjectStringContent } from './variableBinding';
+import {
+  applyBindingToTree,
+  boundColumnIndex,
+  clockCtxFromLabel,
+  getObjectStringContent,
+} from './variableBinding';
+import { applyDesignScripts, hasDesignScripts, throwOnDesignScriptErrors } from './designScripts';
 import { classifyField } from './variableField';
 import { escapeGs1FdValue } from './gs1';
 import { fnConsumerBuckets } from './gs1ModeDFns';
@@ -25,7 +31,15 @@ import { designAsPageLabel, jmDensityOf } from '../types/LabelConfig';
 import type { ClockOffset, CustomFontMapping, JmDensity, LabelConfig, PageLabel } from '../types/LabelConfig';
 import type { ZplEmitContext } from '../types/ZplEmit';
 import type { Variable } from '../types/Variable';
-import { exportableLeaves, isGroup, pageLabelConfig, type LabelObject, type LeafObject, type Page } from '../types/Group';
+import {
+  exportableLeaves,
+  isGroup,
+  pageLabelConfig,
+  withoutStoredFormat,
+  type LabelObject,
+  type LeafObject,
+  type Page,
+} from '../types/Group';
 import { isOverlayConsistent, MIN_DF_SPAN, MIN_JM_SPAN, type DfSpan, type FormatHead, type JmSpan, type OverlayFrame, type UploadSegment } from './zplOverlay/overlay';
 import type { SourceSpan } from './zplParser/types';
 import { reconstructBlockHead, storedFormatSpanOf } from './zplHeadScan';
@@ -919,6 +933,37 @@ export function generateBatchZpl(
   },
   columnMapping: { bindings: Record<string, string> },
 ): string {
+  // Per-row scripts can mutate any object property, so they cannot be
+  // represented by printer-side ^FN recalls. Expand those jobs into concrete
+  // labels; retain the compact recall path for script-free designs.
+  if (hasDesignScripts(objects) && dataset.rows.length > 0) {
+    const clock = clockCtxFromLabel(label);
+    return dataset.rows.map((row, rowIndex) => {
+      const active = {
+        headers: dataset.headers,
+        row,
+        mapping: { ...columnMapping, headerSnapshot: [...dataset.headers] },
+        rowIndex,
+      };
+      const bound = applyBindingToTree(
+        objects,
+        variables,
+        active,
+        "preview",
+        clock,
+        ctrlParityFor,
+      );
+      const scripts = applyDesignScripts(bound, {
+        variables,
+        active,
+        label,
+        pageIndex: 0,
+        rowIndex,
+      });
+      throwOnDesignScriptErrors(scripts.diagnostics);
+      return generateZPL(withoutStoredFormat(label), scripts.objects, []);
+    }).join("\n");
+  }
   const { template, path, recalls } = planRecalls(label, objects, variables, dataset, columnMapping);
   const recallBlocks = dataset.rows.map((row) => recallBlock(path, recallFields(recalls, row)));
   const lead = recallOnlyPath(label) === undefined ? template.block : (template.preamble ?? '').trimEnd();

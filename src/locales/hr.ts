@@ -1,3 +1,5 @@
+import en from './en';
+
 const hr = {
   palette: {
     heading: 'Objekti',
@@ -464,6 +466,7 @@ const hr = {
     adjustedFmt: '{n} polje bit će ograničeno ili poravnato i možda se neće skalirati točno.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Upozorenja',
     offLabelOutside: 'Izvan naljepnice',
     offLabelClipped: 'Odrezano na rubu',
@@ -1289,6 +1292,7 @@ const hr = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Sadržaj',
       fontHeight: 'Visina',
       fontWidth: 'Širina',
@@ -2012,6 +2016,7 @@ const hr = {
     usbNotFound: 'USB pisač nije pronađen. Ponovno ga priključite i osvježite.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Izvoz PDF-a',
     progressFmt: 'Renderiranje naljepnice {i} od {n}…',
     cancel: 'Odustani',

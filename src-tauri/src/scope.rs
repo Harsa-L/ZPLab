@@ -1,7 +1,5 @@
-//! Rust-owned file authority for the data-source commands: paths become
-//! usable only through the native pick commands below, never from webview
-//! input. Sqlite grants persist (saved profiles reconnect across restarts);
-//! excel grants are session-only like any other one-shot import.
+//! Rust-owned authority for saved SQLite paths: profiles reconnect across
+//! restarts, so a path becomes usable only after the user picks that file.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,7 +10,6 @@ use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 pub struct PathGrants {
-  session: Mutex<HashSet<PathBuf>>,
   persistent: Mutex<HashSet<PathBuf>>,
   /// Store file, resolved once at load; None = in-memory only (best-effort).
   file: Option<PathBuf>,
@@ -39,21 +36,13 @@ impl PathGrants {
       // "not granted". Nothing readable is granted; unknown spellings stay denied.
       Err(_) => PathBuf::from(path),
     };
-    self.session.lock().unwrap().contains(&probe)
-      || self.persistent.lock().unwrap().contains(&probe)
+    self.persistent.lock().unwrap().contains(&probe)
   }
 
-  fn grant(&self, kind: GrantKind, canon: PathBuf) {
-    match kind {
-      GrantKind::Persistent => {
-        let mut set = self.persistent.lock().unwrap();
-        set.insert(canon);
-        self.persist(&set);
-      }
-      GrantKind::Session => {
-        self.session.lock().unwrap().insert(canon);
-      }
-    }
+  fn grant(&self, canon: PathBuf) {
+    let mut set = self.persistent.lock().unwrap();
+    set.insert(canon);
+    self.persist(&set);
   }
 
   fn revoke(&self, path: &str) {
@@ -104,13 +93,6 @@ fn write_grants(file: &Path, grants: &HashSet<PathBuf>) {
   let _ = std::fs::write(file, json);
 }
 
-/// Whether a granted path outlives the session. Sqlite profiles reconnect
-/// across restarts (persist); excel is a one-shot import (session).
-enum GrantKind {
-  Session,
-  Persistent,
-}
-
 /// Native pick on the blocking pool (the dialog blocks its calling thread),
 /// then grant the canonicalized path. Returns the canonical path (what the
 /// profile stores), None on cancel.
@@ -118,7 +100,6 @@ async fn pick_and_grant(
   app: tauri::AppHandle,
   filter_name: &'static str,
   extensions: &'static [&'static str],
-  kind: GrantKind,
   suggest: Option<String>,
 ) -> Result<Option<String>, String> {
   let dialog_app = app.clone();
@@ -149,7 +130,7 @@ async fn pick_and_grant(
   let canon = canon(&path).map_err(|e| e.to_string())?;
   // The profile stores this exact spelling (see canon).
   let display = canon.to_string_lossy().into_owned();
-  app.state::<PathGrants>().grant(kind, canon);
+  app.state::<PathGrants>().grant(canon);
   Ok(Some(display))
 }
 
@@ -158,26 +139,7 @@ pub async fn pick_sqlite_file(
   app: tauri::AppHandle,
   suggest: Option<String>,
 ) -> Result<Option<String>, String> {
-  pick_and_grant(
-    app,
-    "SQLite",
-    &["sqlite", "sqlite3", "db", "db3"],
-    GrantKind::Persistent,
-    suggest,
-  )
-  .await
-}
-
-#[tauri::command]
-pub async fn pick_excel_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
-  pick_and_grant(
-    app,
-    "Excel",
-    &["xlsx", "xlsm", "xls", "ods"],
-    GrantKind::Session,
-    None,
-  )
-  .await
+  pick_and_grant(app, "SQLite", &["sqlite", "sqlite3", "db", "db3"], suggest).await
 }
 
 /// Webview-callable because revocation only shrinks authority (worst case is
@@ -240,7 +202,7 @@ mod tests {
     let grants = PathGrants::default();
     let file = scratch("granted.db");
     let canon = canon(&file).unwrap();
-    grants.session.lock().unwrap().insert(canon);
+    grants.grant(canon);
     assert!(grants.is_granted(&file.to_string_lossy()));
     // A `..` respelling of the same file resolves to the same grant.
     let dodged = file

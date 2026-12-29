@@ -32,14 +32,12 @@ describe("printTarget", () => {
   });
 
   it("names the ways a status read blocks", () => {
-    expect(needsRawChannel("network", "none")).toBe(true);
-    expect(needsRawChannel("usb", "none")).toBe(true);
+    expect(needsRawChannel("network")).toBe(true);
+    expect(needsRawChannel("usb")).toBe(true);
     // The agent and the OS spooler own the device, so a read of our own cannot be in their way.
-    expect(needsRawChannel("browserprint", "printer")).toBe(false);
-    expect(needsRawChannel("local", "printer")).toBe(false);
-    // The system way sends no code, so only the render it needs first can contend.
-    expect(needsRawChannel("system", "printer")).toBe(true);
-    expect(needsRawChannel("system", "labelary")).toBe(false);
+    expect(needsRawChannel("browserprint")).toBe(false);
+    expect(needsRawChannel("local")).toBe(false);
+    expect(needsRawChannel("system")).toBe(false);
   });
 
   it("takes the pre-0.7.0 browser keys over once and clears them", () => {

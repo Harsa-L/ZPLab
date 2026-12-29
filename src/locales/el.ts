@@ -1,3 +1,5 @@
+import en from './en';
+
 const el = {
   palette: {
     heading: 'Αντικείμενα',
@@ -464,6 +466,7 @@ const el = {
     adjustedFmt: '{n} πεδίο(α) θα περιοριστούν ή θα προσκολληθούν και ενδέχεται να μην κλιμακωθούν με ακρίβεια.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Προειδοποιήσεις',
     offLabelOutside: 'Εκτός ετικέτας',
     offLabelClipped: 'Περικομμένο στην άκρη',
@@ -1289,6 +1292,7 @@ const el = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Περιεχόμενο',
       fontHeight: 'Ύψος',
       fontWidth: 'Πλάτος',
@@ -2012,6 +2016,7 @@ const el = {
     usbNotFound: 'Ο εκτυπωτής USB δεν βρέθηκε. Συνδέστε τον ξανά και ανανεώστε.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Εξαγωγή PDF',
     progressFmt: 'Απόδοση ετικέτας {i} από {n}…',
     cancel: 'Ακύρωση',

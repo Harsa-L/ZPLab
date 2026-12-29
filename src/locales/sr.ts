@@ -1,3 +1,5 @@
+import en from './en';
+
 const sr = {
   palette: {
     heading: 'Objekti',
@@ -464,6 +466,7 @@ const sr = {
     adjustedFmt: '{n} поље ће бити ограничено или приљубљено и можда се неће скалирати тачно.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Упозорења',
     offLabelOutside: 'Изван налепнице',
     offLabelClipped: 'Одсечено на ивици',
@@ -1289,6 +1292,7 @@ const sr = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Sadržaj',
       fontHeight: 'Visina',
       fontWidth: 'Širina',
@@ -2012,6 +2016,7 @@ const sr = {
     usbNotFound: 'USB штампач није пронађен, поново га прикључите и освежите.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Извоз PDF-а',
     progressFmt: 'Рендеровање налепнице {i} од {n}…',
     cancel: 'Откажи',

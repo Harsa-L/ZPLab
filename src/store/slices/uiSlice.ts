@@ -97,7 +97,6 @@ export type PaletteView = 'favorites' | 'flat';
 /** What a ^FB block's resize handles edit: the wrap frame (blockWidth /
  *  line cap) or the glyphs (font width = stretch / height). Alt+drag flips
  *  it for one drag. Transient editor state; never stored in the design. */
-export type BlockDragMode = 'frame' | 'glyph';
 
 /** Reference frame for the "Align" section's toggle. 'selection' = the
  *  selection union bbox, 'key' = the last-selected object (selection order is
@@ -175,8 +174,6 @@ export interface UiSlice {
    *  drive the panel (e.g. double-click a text field). Transient; not
    *  in partialize so a reload resets to 'properties'. */
   sidebarTab: SidebarTab;
-  /** Block resize-handle mode; see BlockDragMode. Transient. */
-  blockDragMode: BlockDragMode;
   /** Canvas pick for the ^RS programming position: the printer-settings
    *  modal covers the canvas, so it steps aside for the duration and
    *  reopens on its RFID tab afterwards. Transient. */
@@ -252,7 +249,6 @@ export interface UiSlice {
   ensureMcpToken: () => Promise<string>;
   setMcpSidecarAvailable: (available: boolean) => void;
   setSidebarTab: (tab: SidebarTab) => void;
-  setBlockDragMode: (mode: BlockDragMode) => void;
   startRfidPositionPick: () => void;
   endRfidPositionPick: () => void;
   setPropsPreview: (preview: { id: string; props: Record<string, unknown> } | null) => void;
@@ -364,7 +360,6 @@ export const createUiSlice: StateCreator<LabelState, [], [], UiSlice> = (set, ge
   mcpServerTokenLoaded: false,
   mcpSidecarAvailable: null,
   sidebarTab: 'properties',
-  blockDragMode: 'frame',
   pickingRfidPosition: false,
   alignRef: 'selection',
   propsPreview: null,
@@ -548,7 +543,6 @@ export const createUiSlice: StateCreator<LabelState, [], [], UiSlice> = (set, ge
   }),
   setMcpSidecarAvailable: (available) => set({ mcpSidecarAvailable: available }),
   setSidebarTab: (tab) => set({ sidebarTab: tab }),
-  setBlockDragMode: (mode) => set({ blockDragMode: mode }),
   setAlignRef: (ref) => set({ alignRef: ref }),
   // Opening or closing the dialog ends a pick: its capture layer must never
   // outlive the flow that started it.

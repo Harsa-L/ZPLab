@@ -1,3 +1,5 @@
+import en from './en';
+
 const ar = {
   palette: {
     heading: 'العناصر',
@@ -464,6 +466,7 @@ const ar = {
     adjustedFmt: 'سيتم تقييد أو محاذاة {n} حقل/حقول وقد لا يتم تحجيمها بدقة.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'تحذيرات',
     offLabelOutside: 'خارج الملصق',
     offLabelClipped: 'مقصوص عند الحافة',
@@ -1289,6 +1292,7 @@ const ar = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'المحتوى',
       fontHeight: 'الارتفاع',
       fontWidth: 'العرض',
@@ -2012,6 +2016,7 @@ const ar = {
     usbNotFound: 'لم يتم العثور على طابعة USB، أعد توصيلها وقم بالتحديث.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'تصدير PDF',
     progressFmt: 'جارٍ عرض الملصق {i} من {n}…',
     cancel: 'إلغاء',

@@ -30,22 +30,19 @@ describe("OutputDialog in the browser", () => {
     expect(printButton(r.container)).toBeTruthy();
   });
 
-  it("lists the printer renderer but locks it, like the settings do", () => {
+  it("uses the local canvas for system printing and explains the portable path", () => {
     const r = showDialog({ facts: webFacts });
-    act(() => {
-      fireEvent.click(r.getByRole("button", { name: loc.rendererHeading }));
-    });
-    expect(r.getByRole("option", { name: en.printerSettings.preview.providerPrinter }).getAttribute("aria-disabled")).toBe("true");
-    expect(r.getByRole("option", { name: en.printerSettings.preview.providerNone }).getAttribute("aria-disabled")).toBeNull();
+    expect(r.queryByRole("button", { name: loc.rendererHeading })).toBeNull();
+    expect(r.getByText(loc.waySystem)).toBeTruthy();
   });
 
-  it("names the renderer that draws when the stored one cannot", () => {
+  it("does not substitute the stored preview renderer for the local system-print render", () => {
     act(() => {
       useLabelStore.setState({ previewProvider: "printer" });
     });
     const r = showDialog({ facts: webFacts });
-    // The stored printer choice degrades to Labelary off the desktop, not to the built-in renderer.
-    expect(r.getByText(`Currently active: ${en.printerSettings.preview.providerLabelary}`)).toBeTruthy();
+    expect(r.queryByText(`Currently active: ${en.printerSettings.preview.providerLabelary}`)).toBeNull();
+    expect(r.getByText(loc.waySystem)).toBeTruthy();
   });
 
   it("runs the print path the rendered label takes", async () => {

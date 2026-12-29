@@ -1,3 +1,5 @@
+import en from './en';
+
 const lv = {
   palette: {
     heading: 'Objekti',
@@ -464,6 +466,7 @@ const lv = {
     adjustedFmt: '{n} lauks tiks ierobežots vai pievienots, un tas var netikt precīzi mērogots.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Brīdinājumi',
     offLabelOutside: 'Ārpus etiķetes',
     offLabelClipped: 'Apgriezts pie malas',
@@ -1289,6 +1292,7 @@ const lv = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Saturs',
       fontHeight: 'Augstums',
       fontWidth: 'Platums',
@@ -2012,6 +2016,7 @@ const lv = {
     usbNotFound: 'USB printeris nav atrasts. Pievienojiet to atkārtoti un atsvaidziniet.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Eksportēt PDF',
     progressFmt: 'Renderē etiķeti {i} no {n}…',
     cancel: 'Atcelt',

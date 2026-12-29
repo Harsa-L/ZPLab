@@ -1,3 +1,5 @@
+import en from './en';
+
 const ro = {
   palette: {
     heading: 'Obiecte',
@@ -464,6 +466,7 @@ const ro = {
     adjustedFmt: '{n} câmp(uri) vor fi limitate sau aliniate și este posibil să nu se scaleze exact.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Avertismente',
     offLabelOutside: 'În afara etichetei',
     offLabelClipped: 'Tăiat la margine',
@@ -1289,6 +1292,7 @@ const ro = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Conținut',
       fontHeight: 'Înălțime',
       fontWidth: 'Lățime',
@@ -2012,6 +2016,7 @@ const ro = {
     usbNotFound: 'Imprimanta USB nu a fost găsită, reconecteaz-o și reîmprospătează.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Exportă PDF',
     progressFmt: 'Se randează eticheta {i} din {n}…',
     cancel: 'Anulează',

@@ -1,3 +1,5 @@
+import en from './en';
+
 const et = {
   palette: {
     heading: 'Objektid',
@@ -464,6 +466,7 @@ const et = {
     adjustedFmt: '{n} välja piiratakse või joondatakse ja need ei pruugi täpselt skaleeruda.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Hoiatused',
     offLabelOutside: 'Sildist väljas',
     offLabelClipped: 'Servast lõigatud',
@@ -1289,6 +1292,7 @@ const et = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Sisu',
       fontHeight: 'Kõrgus',
       fontWidth: 'Laius',
@@ -2012,6 +2016,7 @@ const et = {
     usbNotFound: 'USB-printerit ei leitud. Ühenda see uuesti ja värskenda.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Ekspordi PDF',
     progressFmt: 'Renderdan silti {i} {n}-st…',
     cancel: 'Loobu',

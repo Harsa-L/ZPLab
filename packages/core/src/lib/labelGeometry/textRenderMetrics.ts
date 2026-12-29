@@ -5,6 +5,15 @@ import type { LabelObject } from "../../types/Group";
 import type { LabelConfig } from "../../types/LabelConfig";
 import { measureInkWidthPx } from "./measureTextDots";
 import { ZPL_FONT_HEIGHT_TO_CSS_RATIO } from "./textPositionTransforms";
+import {
+  baselineSizeScale,
+  cssFontFamily,
+  pointSpacingToDots,
+  resolveTextStyle,
+  resolveTextWeight,
+  transformText,
+} from "../textTypography";
+import type { BaselinePosition, TextFontStyle, TextFontWeight, TextTransform } from "../textTypography";
 
 /** Shared by renderer, resize commit, emit, parser; inkWidth drift would
  *  desync FO/I and FO/B rotations on round-trip. */
@@ -24,11 +33,10 @@ export interface TextRenderMetrics {
   /** Canvas-only resolved bitmap device font (A-H); single source for
    *  consumers that need the id beside the metrics (line pitch, bounds). */
   deviceFontId?: string;
-  /** Style the render and the measure share. Bold only for the PrintLab
-   *  Font-0 substitute (real bold face, calibrated so); device substitutes
-   *  and custom TTFs render at their real weight like the printer, and
-   *  synthetic bold hollows out under WebKit's 'difference' (#356). */
-  fontStyle: "normal" | "bold";
+  /** Style string shared by the canvas render and width measurement. */
+  fontStyle: string;
+  fontSizeScale: number;
+  styleLetterSpacingDots: number;
 }
 
 /** Parser feeds these (no obj at parse time). */
@@ -45,44 +53,72 @@ export interface TextMetricsInput {
   /** Canvas-only bitmap device-font size/scale (A-H snap to magnifications). */
   fontSizeDots?: number;
   scaleXOverride?: number;
+  bold?: boolean;
+  italic?: boolean;
+  fontWeight?: TextFontWeight;
+  fontStyle?: TextFontStyle;
+  textTransform?: TextTransform;
+  baselinePosition?: BaselinePosition;
+  letterSpacingPt?: number;
+  dpmm?: number;
+  canvasFontFamily?: string;
   /** Canvas-only device-font inter-char spacing folded into inkWidth so the
    *  reverse-box / ^FPR width matches the letter-spaced render. */
   letterSpacingDots?: number;
 }
 
 const DEFAULT_FONT_FAMILY = "'PrintLab ZPL', sans-serif";
+const DEFAULT_REGULAR_FONT_FAMILY = "'IBM Plex Sans', sans-serif";
 
 export function computeTextRenderMetrics(input: TextMetricsInput): TextRenderMetrics {
   const { content, fontHeight, fontWidth, printerFontName, defaultPrinterFontName } = input;
   const effectiveFontName = printerFontName || defaultPrinterFontName;
   const cachedFamily = effectiveFontName ? getFontFamily(effectiveFontName) : undefined;
-  const fontFamily = input.fontFamilyOverride ?? cachedFamily ?? DEFAULT_FONT_FAMILY;
+  // Keep the existing substitute weight when no face resolves; explicit
+  // style values override that baseline and are rendered locally.
+  const defaultBold =
+    !input.fontFamilyOverride && !input.canvasFontFamily && !cachedFamily;
+  const weight = resolveTextWeight(input.fontWeight, input.bold, defaultBold);
+  const style = resolveTextStyle(input.fontStyle, input.italic);
+  const wantsNonBoldDefault = (input.fontWeight !== undefined || input.bold !== undefined) && weight < 700;
+  const fontFamily = cssFontFamily(
+    input.canvasFontFamily?.trim() ||
+      input.fontFamilyOverride ||
+      cachedFamily ||
+      (wantsNonBoldDefault ? DEFAULT_REGULAR_FONT_FAMILY : DEFAULT_FONT_FAMILY),
+  );
   const fontScaleX =
     input.scaleXOverride ?? (fontWidth > 0 ? fontWidth / fontHeight : 1);
+  const fontSizeScale = baselineSizeScale(input.baselinePosition);
   const measureSizeDots =
-    input.fontSizeDots ?? fontHeight / ZPL_FONT_HEIGHT_TO_CSS_RATIO;
-  // Style follows the RESOLVED face, so a referenced-but-unloaded TTF that
-  // falls back to the substitute keeps its calibrated bold (metrics feed the
-  // anchor math); a real face renders and measures at its own weight. Read
-  // off the resolution branch, never by comparing family strings.
-  const fontStyle: "normal" | "bold" =
-    input.fontFamilyOverride || cachedFamily ? "normal" : "bold";
+    (input.fontSizeDots ?? fontHeight / ZPL_FONT_HEIGHT_TO_CSS_RATIO) * fontSizeScale;
+  const fontStyle = [
+    weight === 700 ? "bold" : weight === 400 ? "" : String(weight),
+    style === "normal" ? "" : style,
+  ]
+    .filter(Boolean)
+    .join(" ") || "normal";
+  const transformedContent = transformText(content, input.textTransform);
   const glyphWidthDots = measureInkWidthPx(
-    content,
+    transformedContent,
     measureSizeDots,
     fontFamily,
     fontStyle,
   );
+  const styleLetterSpacingDots = pointSpacingToDots(input.letterSpacingPt, input.dpmm ?? 8);
   const spacingDots =
-    (input.letterSpacingDots ?? 0) * Math.max(0, content.length - 1);
-  const inkWidthDots = (glyphWidthDots + spacingDots) * fontScaleX;
+    ((input.letterSpacingDots ?? 0) + styleLetterSpacingDots) *
+    Math.max(0, [...transformedContent].length - 1);
+  const inkWidthDots = Math.max(0, (glyphWidthDots + spacingDots) * fontScaleX);
   return {
-    content,
+    content: transformedContent,
     fontFamily,
     fontScaleX,
     inkWidthDots,
     fontSizeDots: input.fontSizeDots,
     fontStyle,
+    fontSizeScale,
+    styleLetterSpacingDots,
   };
 }
 
@@ -119,7 +155,9 @@ export function anchorInkWidthDots(input: {
 export function getTextRenderMetrics(
   obj: LabelObject,
   fontHeightOverride?: number,
-  label?: Pick<LabelConfig, "customFonts" | "defaultFontId">,
+  label?: Pick<LabelConfig, "customFonts" | "defaultFontId"> &
+    Partial<Pick<LabelConfig, "dpmm" | "jmDensity">>,
+  dpmmOverride?: number,
 ): TextRenderMetrics | null {
   if (obj.type !== "text") return null;
   const p = obj.props;
@@ -134,12 +172,17 @@ export function getTextRenderMetrics(
     : undefined;
   // Canvas-only: gated on `label` so the emit/parse path keeps PrintLab
   // metrics and the round-trip inkWidth matches.
-  const deviceId = label
+  const deviceId = label && !p.canvasFontFamily
     ? resolveDeviceFontId(fieldFontId, fieldPrinterFontName, label)
     : undefined;
   const fontFamilyOverride = deviceId ? builtinFontFamily(deviceId) : undefined;
   const fontHeight = fontHeightOverride ?? p.fontHeight;
   const device = deviceFontMetrics(deviceId, fontHeight, p.fontWidth);
+  const dpmm = dpmmOverride && dpmmOverride > 0
+    ? dpmmOverride
+    : label?.dpmm && label.dpmm > 0
+      ? label.jmDensity === "B" ? label.dpmm / 2 : label.dpmm
+      : 8;
   return {
     ...computeTextRenderMetrics({
       content: applyDeviceFontCase(deviceId, p.content),
@@ -151,10 +194,23 @@ export function getTextRenderMetrics(
       fontSizeDots: device?.fontSizeDots,
       scaleXOverride: device?.scaleX,
       letterSpacingDots: device?.letterSpacingDots,
+      canvasFontFamily: p.canvasFontFamily,
+      fontWeight: p.fontWeight,
+      fontStyle: p.fontStyle,
+      textTransform: p.textTransform,
+      baselinePosition: p.baselinePosition,
+      letterSpacingPt: p.letterSpacingPt,
+      dpmm,
+      bold: p.bold,
+      italic: p.italic,
     }),
     yOffsetDots: device?.yOffsetDots,
     xOffsetDots: device?.xOffsetDots,
     letterSpacingDots: device?.letterSpacingDots,
+    styleLetterSpacingDots: pointSpacingToDots(
+      p.letterSpacingPt,
+      dpmm,
+    ),
     deviceFontId: deviceId,
   };
 }

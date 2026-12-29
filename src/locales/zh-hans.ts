@@ -1,3 +1,5 @@
+import en from './en';
+
 const zhHans = {
   palette: {
     heading: '对象',
@@ -464,6 +466,7 @@ const zhHans = {
     adjustedFmt: '{n} 个字段将被限制或对齐，可能无法精确缩放。',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: '警告',
     offLabelOutside: '标签外',
     offLabelClipped: '边缘被裁切',
@@ -1289,6 +1292,7 @@ const zhHans = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: '内容',
       fontHeight: '高度',
       fontWidth: '宽度',
@@ -2012,6 +2016,7 @@ const zhHans = {
     usbNotFound: '未找到 USB 打印机，请重新插入并刷新。',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: '导出 PDF',
     progressFmt: '正在渲染标签 {i}/{n}…',
     cancel: '取消',

@@ -74,6 +74,9 @@ export function applyBindingToTree<T extends LabelObject>(
   /** Per-leaf control-byte emitter parity (`ctrlParityFor`); see
    *  applyBindingToObject. */
   ctrlParityOf?: (obj: LabelObject) => CtrlParity,
+  /** Mark only changed leaves dirty when resolved objects are fed back through
+   *  a source-overlay generator (e.g. a one-off print using defaults). */
+  markResolvedObjectsDirty = false,
 ): T[] {
   // Lift once per tree so all leaves share one instant + offsets.
   const now = clock?.now ?? new Date();
@@ -86,10 +89,26 @@ export function applyBindingToTree<T extends LabelObject>(
   return objects.map((o) => {
     const asGroup = o as unknown as { type?: string; children?: readonly T[] };
     if (asGroup.type === "group" && Array.isArray(asGroup.children)) {
-      const nextChildren = applyBindingToTree(asGroup.children, variables, active, mode, shared, ctrlParityOf);
+      const nextChildren = applyBindingToTree(
+        asGroup.children,
+        variables,
+        active,
+        mode,
+        shared,
+        ctrlParityOf,
+        markResolvedObjectsDirty,
+      );
       return { ...o, children: nextChildren } as T;
     }
-    return applyBindingToObject(o, variables, active, mode, shared, ctrlParityOf?.(o) ?? "literal");
+    return applyBindingToObject(
+      o,
+      variables,
+      active,
+      mode,
+      shared,
+      ctrlParityOf?.(o) ?? "literal",
+      markResolvedObjectsDirty,
+    );
   });
 }
 
@@ -97,6 +116,7 @@ export interface ActiveRow {
   headers: readonly string[];
   row: readonly string[];
   mapping: ColumnMapping;
+  rowIndex?: number;
 }
 
 /** Dataset column a variable is bound to, or -1 when unbound / the header is
@@ -171,7 +191,12 @@ export function buildActiveRow(
   if (!dataset || !columnMapping) return null;
   const row = dataset.rows[dataset.activeRowIndex];
   if (!row) return null;
-  return { headers: dataset.headers, row, mapping: columnMapping };
+  return {
+    headers: dataset.headers,
+    row,
+    mapping: columnMapping,
+    rowIndex: dataset.activeRowIndex,
+  };
 }
 
 /** The active row's bound cell for `variable`, or undefined when there is no
@@ -201,6 +226,7 @@ export function applyBindingToObject<T extends LabelObject>(
   /** Emitter parity for control bytes (`ctrlParityFor(obj)`); default keeps a
    *  chip literal, matching export on incapable types. */
   ctrl: CtrlParity = "literal",
+  markResolvedObjectsDirty = false,
 ): T {
   const content = getObjectStringContent(obj);
   if (content === undefined) return obj;
@@ -220,11 +246,12 @@ export function applyBindingToObject<T extends LabelObject>(
     mode === "preview" ? clockDatesThunk(clock) : null,
     ctrl,
   );
+  if (!("props" in obj)) return obj;
   if (next === content) return obj;
-  const props = (obj as { props: object }).props;
   return {
     ...obj,
-    props: { ...props, content: next },
+    props: { ...obj.props, content: next },
+    ...(markResolvedObjectsDirty ? { dirty: true } : {}),
   } as unknown as T;
 }
 

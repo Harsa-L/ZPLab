@@ -176,7 +176,7 @@ export function AppShell() {
   const datasetKey = useLabelStore((s) => s.dataset && datasetTimestamp(s.dataset.source));
   // Imperative handle to the canvas: live render bboxes for the properties panel and the label capture for print and PDF.
   const canvasRef = useRef<LabelCanvasHandle>(null);
-  const { progress: pdfProgress, exportPdf, exportBatchPdf, cancel: cancelPdfExport } = usePdfExport(canvasRef);
+  const { progress: pdfProgress, exportPdf, exportBatchPdf, exportBatchSheetPdf, cancel: cancelPdfExport } = usePdfExport(canvasRef);
   const {
     showZplImport,
     openZplImport,
@@ -560,7 +560,11 @@ export function AppShell() {
           facts={menuFlags}
           onClose={closeOutput}
           onPrintImage={handlePrint}
-          onExportPdf={(scope) => (scope === "batch" ? exportBatchPdf() : exportPdf())}
+          onExportPdf={(scope, sheetSettings) => {
+            if (scope === "design") exportPdf();
+            else if (sheetSettings) exportBatchSheetPdf(sheetSettings);
+            else exportBatchPdf();
+          }}
           onExportPng={handleExportPng}
         />
       )}

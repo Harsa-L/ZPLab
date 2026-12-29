@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { text, textZplCmd, resolveTextMode } from '@zplab/core/registry/text';
+import { hasCanvasOnlyTypography, text, textZplCmd, resolveTextMode } from '@zplab/core/registry/text';
 import type { TextProps } from '@zplab/core/registry/text';
 import type { LabelObjectBase } from '@zplab/core/types/LabelObject';
 
@@ -12,6 +12,36 @@ describe('textZplCmd', () => {
   });
   it('textMode tb emits ^TB', () => {
     expect(textZplCmd({ textMode: 'tb', blockWidth: 400 })).toBe('^TB');
+  });
+});
+
+describe('text canvas typography', () => {
+  it('does not claim native ZPL support for canvas-only character styles', () => {
+    expect(text.toZPL(baseObj({ bold: true, italic: true, underline: true, strikethrough: true })))
+      .toBe(text.toZPL(baseObj()));
+  });
+
+  it("keeps the editor's resize policy out of generated ZPL", () => {
+    expect(text.toZPL(baseObj({ textResizeMode: "both" }))).toBe(text.toZPL(baseObj()));
+  });
+
+  it('warns when formatting changes the canvas face, but ignores explicit default values', () => {
+    expect(hasCanvasOnlyTypography({ bold: false })).toBe(true);
+    expect(hasCanvasOnlyTypography({
+      italic: false,
+      underline: false,
+      strikethrough: false,
+      overline: false,
+      fontStyle: "normal",
+      textTransform: "none",
+      verticalAlign: "top",
+      baselinePosition: "normal",
+      textColor: "#000000",
+      letterSpacingPt: 0,
+      lineHeightMultiplier: 1,
+    })).toBe(false);
+    expect(hasCanvasOnlyTypography({ fontWeight: 600, letterSpacingPt: 1 })).toBe(true);
+    expect(hasCanvasOnlyTypography({ verticalAlign: "middle" })).toBe(true);
   });
 });
 
@@ -53,6 +83,33 @@ describe("text — commitTransform frame vs glyph mode", () => {
       ctx({ resizeMode: "glyph" }),
     );
     expect(r).toEqual({ fontHeight: 60, fontWidth: 60 });
+  });
+
+  it("block both mode scales the frame width and glyphs together", () => {
+    const r = text.commitTransform!(
+      baseObj({ blockWidth: 400, blockLines: 2, blockLineSpacing: 4 }),
+      ctx({ resizeMode: "both" }),
+    );
+    expect(r).toEqual({
+      blockWidth: 800,
+      blockLineSpacing: 8,
+      fontHeight: 60,
+      fontWidth: 60,
+    });
+    expect(r).not.toHaveProperty("blockLines");
+  });
+
+  it("text-block both mode scales the clip frame and glyphs together", () => {
+    const r = text.commitTransform!(
+      baseObj({ textMode: "tb", blockWidth: 400, blockHeight: 80 }),
+      ctx({ resizeMode: "both" }),
+    );
+    expect(r).toEqual({
+      blockWidth: 800,
+      blockHeight: 160,
+      fontHeight: 60,
+      fontWidth: 60,
+    });
   });
 
   it("non-block text always stretches the font (no frame to resize)", () => {

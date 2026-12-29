@@ -11,6 +11,7 @@ import {
   type ActiveRow,
 } from '@zplab/core/lib/variableBinding';
 import { objectResolvesCtrl } from '@zplab/core/registry';
+import { applyDesignScripts } from '@zplab/core/lib/designScripts';
 import { symbolCodeOf, type SymbolProps } from '@zplab/core/registry/symbol';
 import type { ColumnMapping, Variable } from '@zplab/core/types/Variable';
 import type { LabelObject } from '@zplab/core/types/Group';
@@ -125,6 +126,7 @@ describe('buildActiveRow', () => {
       headers: ['sku', 'qty'],
       row: ['B2', '5'],
       mapping: mapping({ v1: 'sku' }),
+      rowIndex: 1,
     });
   });
 });
@@ -418,6 +420,60 @@ describe('applyBindingToTree', () => {
       active(['sku'], ['ROW-VALUE'], { v1: 'sku' }),
     );
     expect((out[0] as unknown as { props: { content: string } }).props.content).toBe('ROW-VALUE');
+  });
+
+  it('applies row-aware design scripts after variable binding', () => {
+    const obj = {
+      ...leaf('a', '«sku»'),
+      props: {
+        content: '«sku»',
+        fontHeight: 20,
+        fontWidth: 0,
+      },
+      scripts: {
+        version: 1,
+        rules: [
+          {
+            id: 'remove-word',
+            enabled: true,
+            scope: 'self',
+            set: {
+              'props.content': {
+                replace: [{ var: 'object.props.content' }, 'HIDE', ''],
+              },
+            },
+          },
+          {
+            id: 'hide-row',
+            enabled: true,
+            scope: 'self',
+            when: { '===': [{ var: 'data.sku' }, 'HIDE'] },
+            set: { visible: false, includeInExport: false },
+          },
+        ],
+      },
+    } as unknown as LabelObject;
+    const activeRow = {
+      ...active(['sku'], ['HIDE'], { v1: 'sku' }),
+      rowIndex: 0,
+    };
+    const bound = applyBindingToTree(
+      [obj],
+      [variable()],
+      activeRow,
+    );
+    const out = applyDesignScripts(bound, {
+      variables: [variable()],
+      active: activeRow,
+      label: {},
+      pageIndex: 0,
+      rowIndex: 0,
+    });
+
+    expect(out.diagnostics).toEqual([]);
+    expect(out.objects[0]?.visible).toBe(false);
+    expect(out.objects[0]?.includeInExport).toBe(false);
+    expect((out.objects[0] as { props: { content: string } }).props.content).toBe('');
   });
 
   it('schema mode replaces with «name» across tree', () => {

@@ -76,6 +76,17 @@ describe("getTextRenderMetrics — device font resolution", () => {
 });
 
 describe("computeTextRenderMetrics fontStyle", () => {
+  it("uses a bundled regular family when the user overrides Zebra's bold default", () => {
+    const metrics = computeTextRenderMetrics({
+      content: "X",
+      fontHeight: 30,
+      fontWidth: 0,
+      fontWeight: 400,
+    });
+    expect(metrics.fontFamily).toContain("IBM Plex Sans");
+    expect(metrics.fontStyle).toBe("normal");
+  });
+
   it("derives the style from the RESOLVED face", async () => {
     // Only the PrintLab substitute is bold (calibrated so); see #356.
     expect(computeTextRenderMetrics({ content: "X", fontHeight: 30, fontWidth: 0 }).fontStyle)
@@ -103,5 +114,80 @@ describe("computeTextRenderMetrics fontStyle", () => {
         content: "X", fontHeight: 30, fontWidth: 0, fontFamilyOverride: "'Vera Mono'",
       }).fontStyle,
     ).toBe("normal");
+  });
+
+  it("applies explicit bold and italic styles to the canvas face", () => {
+    const fontFamilyOverride = "'Vera Mono'";
+    expect(computeTextRenderMetrics({
+      content: "X", fontHeight: 30, fontWidth: 0, fontFamilyOverride, bold: true,
+    }).fontStyle).toBe("bold");
+    expect(computeTextRenderMetrics({
+      content: "X", fontHeight: 30, fontWidth: 0, fontFamilyOverride, italic: true,
+    }).fontStyle).toBe("italic");
+    expect(computeTextRenderMetrics({
+      content: "X", fontHeight: 30, fontWidth: 0, fontFamilyOverride, bold: true, italic: true,
+    }).fontStyle).toBe("bold italic");
+    expect(computeTextRenderMetrics({
+      content: "X", fontHeight: 30, fontWidth: 0, fontFamilyOverride, bold: false, italic: false,
+    }).fontStyle).toBe("normal");
+  });
+
+  it("measures transformed text using selected family, weight and point-based tracking", () => {
+    const metrics = computeTextRenderMetrics({
+      content: "lot 12",
+      fontHeight: 36,
+      fontWidth: 0,
+      canvasFontFamily: "Arial",
+      fontWeight: 600,
+      textTransform: "uppercase",
+      letterSpacingPt: 1,
+      dpmm: 12,
+    });
+    expect(metrics.content).toBe("LOT 12");
+    expect(metrics.fontFamily).toBe("Arial");
+    expect(metrics.fontStyle).toBe("600");
+    expect(metrics.styleLetterSpacingDots).toBeCloseTo(12 * 25.4 / 72);
+    expect(metrics.inkWidthDots).toBeGreaterThan(
+      computeTextRenderMetrics({
+        content: "LOT 12",
+        fontHeight: 36,
+        fontWidth: 0,
+        canvasFontFamily: "Arial",
+        fontWeight: 600,
+        dpmm: 12,
+      }).inkWidthDots,
+    );
+  });
+
+  it("uses a scaled font and text-case projection for baseline styles", () => {
+    const obj = {
+      ...textObj(),
+      props: {
+        content: "a 2nd item",
+        fontHeight: 30,
+        fontWidth: 0,
+        rotation: "N",
+        textTransform: "capitalize",
+        baselinePosition: "superscript",
+      },
+    } as unknown as LabelObject;
+    const metrics = getTextRenderMetrics(obj, undefined, label());
+    expect(metrics?.content).toBe("A 2nd Item");
+    expect(metrics?.fontSizeScale).toBe(0.65);
+  });
+
+  it("measures point tracking in the active page density rather than the design density", () => {
+    const obj = {
+      ...textObj(),
+      props: {
+        content: "AB",
+        fontHeight: 30,
+        fontWidth: 0,
+        rotation: "N",
+        letterSpacingPt: 1,
+      },
+    } as unknown as LabelObject;
+    const metrics = getTextRenderMetrics(obj, undefined, label(), 12);
+    expect(metrics?.styleLetterSpacingDots).toBeCloseTo(12 * 25.4 / 72);
   });
 });

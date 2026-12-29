@@ -11,12 +11,12 @@ import { generateSetupScript, setupFormatBlocks } from "../lib/zplSetupScript";
 import { printErrorMessage, printLabel, printReplaced } from "../lib/printSheet";
 import { saveTextFile, saveErrorMessage, ZPL_SAVE_FILTERS } from "../lib/fileDialogs";
 import { saveLabelImage } from "../lib/saveLabelImage";
-import { labelaryErrorMessage } from "../lib/labelary";
-import { currentPageLabel, selectEffectivePreviewProvider, selectLabelaryEndpoint } from "../store/labelStore.selectors";
+import { currentPageLabel, selectLabelaryEndpoint } from "../store/labelStore.selectors";
 import { buildActiveRow } from "@zplab/core/lib/variableBinding";
 import { renderLabelImageUrl } from "../lib/labelImage";
 import { errorMessage } from "../lib/errorMessage";
 import type { LabelCanvasHandle } from "../components/Canvas/LabelCanvas";
+import { DesignScriptExecutionError, hasDesignScripts } from "@zplab/core/lib/designScripts";
 
 export function useZplImportExport(canvasRef: RefObject<LabelCanvasHandle | null>) {
   // Reactive: only what the UI rendering needs (menu enable +
@@ -37,8 +37,17 @@ export function useZplImportExport(canvasRef: RefObject<LabelCanvasHandle | null
 
   const handleDownload = () => {
     const s = useLabelStore.getState();
-    const zpl = finishZplExport(generateMultiPageZPL(s.label, s.pages, s.variables));
-    void saveTextFile(zpl, { filename: "label.zpl", filters: ZPL_SAVE_FILTERS })
+    let output: string;
+    try {
+      output = s.pages.some((page) => hasDesignScripts(page.objects))
+        ? sendZpl(s)
+        : finishZplExport(generateMultiPageZPL(s.label, s.pages, s.variables));
+    } catch (error) {
+      if (!(error instanceof DesignScriptExecutionError)) throw error;
+      setUserError(error.message);
+      return;
+    }
+    void saveTextFile(output, { filename: "label.zpl", filters: ZPL_SAVE_FILTERS })
       .then((wrote) => wrote && clearUserError())
       .catch(() => setUserError(saveErrorMessage));
   };
@@ -46,7 +55,15 @@ export function useZplImportExport(canvasRef: RefObject<LabelCanvasHandle | null
   const handleExportBatch = () => {
     const s = useLabelStore.getState();
     if (!selectCanBatchExport(s)) return;
-    void saveTextFile(sendZpl(s), { filename: "label-batch.zpl", filters: ZPL_SAVE_FILTERS })
+    let output: string;
+    try {
+      output = sendZpl(s);
+    } catch (error) {
+      if (!(error instanceof DesignScriptExecutionError)) throw error;
+      setUserError(error.message);
+      return;
+    }
+    void saveTextFile(output, { filename: "label-batch.zpl", filters: ZPL_SAVE_FILTERS })
       .then((wrote) => wrote && clearUserError())
       .catch(() => setUserError(saveErrorMessage));
   };
@@ -56,29 +73,25 @@ export function useZplImportExport(canvasRef: RefObject<LabelCanvasHandle | null
     void saveLabelImage(canvasRef.current?.captureLabel() ?? Promise.resolve(null), "label.png");
   };
 
-  // Prints the current page as the preview renderer draws it, with the active row substituted.
+  // Prints the current page from the local canvas, with the active row substituted.
   const handlePrint = async () => {
-    const renderer = selectEffectivePreviewProvider(useLabelStore.getState());
-    // Two stages with two kinds of failure: the renderer may be out of reach, or no print may start.
     let image: string;
+    let label: ReturnType<typeof currentPageLabel>;
     try {
-      // A premium host needs the keychain key before the request goes out.
-      if (renderer === "labelary" && !useLabelStore.getState().labelaryApiKeyLoaded) {
-        await useLabelStore.getState().hydrateLabelaryApiKey();
-      }
       const s = useLabelStore.getState();
-      const job = { label: currentPageLabel(s), objects: currentObjects(s), variables: s.variables, active: buildActiveRow(s.dataset, s.columnMapping) };
-      image = await renderLabelImageUrl(renderer, job, {
+      label = currentPageLabel(s);
+      const job = { label, objects: currentObjects(s), variables: s.variables, active: buildActiveRow(s.dataset, s.columnMapping) };
+      image = await renderLabelImageUrl("none", job, {
         labelary: selectLabelaryEndpoint(s),
         printTarget: s.printTarget,
         captureCanvas: async (dots) => (await canvasRef.current?.captureLabelDots(dots)) ?? null,
       });
     } catch (e) {
-      setUserError(renderer === "labelary" ? labelaryErrorMessage(e) : errorMessage(e), { retryExport: renderer === "labelary" });
+      setUserError(errorMessage(e));
       return;
     }
     try {
-      await printLabel(image);
+      await printLabel(image, { widthMm: label.widthMm, heightMm: label.heightMm });
       clearUserError();
     } catch (e) {
       if (e !== printReplaced) setUserError(printErrorMessage);

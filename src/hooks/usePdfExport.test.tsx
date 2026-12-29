@@ -70,6 +70,41 @@ describe("usePdfExport", () => {
     expect(renderLabelMono.mock.calls[0]![1]).toEqual(expect.objectContaining({ objects: [expect.objectContaining({ id: "b" })] }));
   });
 
+  it("renders one raster per data row and places the batch on physical sheet pages", async () => {
+    const dataset = {
+      headers: ["sku"],
+      rows: [["A1"], ["B2"], ["C3"]],
+      activeRowIndex: 0,
+      source: { kind: "csv" as const, filename: "rows.csv", importedAt: "", encoding: "utf-8", delimiter: ",", rowCount: 3 },
+    };
+    useLabelStore.setState({
+      variables: [{ id: "v1", name: "sku", fnNumber: 1, defaultValue: "" }],
+      dataset,
+      columnMapping: { bindings: { v1: "sku" }, headerSnapshot: ["sku"] },
+    });
+    renderLabelMono.mockResolvedValue(raster);
+    const { result } = renderHook(() => usePdfExport({ current: null }));
+    await act(async () => {
+      result.current.exportBatchSheetPdf({ size: "a4", orientation: "portrait", marginMm: 5, gapMm: 2 });
+      await new Promise((r) => setTimeout(r, 350));
+    });
+
+    expect(renderLabelMono).toHaveBeenCalledTimes(3);
+    expect(writePdf).toHaveBeenCalledWith(
+      [{
+        widthMm: 210,
+        heightMm: 297,
+        images: [
+          expect.objectContaining({ xMm: 5, yMm: 5, widthMm: 4, heightMm: 1 }),
+          expect.objectContaining({ xMm: 11, yMm: 5, widthMm: 4, heightMm: 1 }),
+          expect.objectContaining({ xMm: 17, yMm: 5, widthMm: 4, heightMm: 1 }),
+        ],
+      }],
+      expect.objectContaining({ producer: "ZPLab" }),
+    );
+    expect(saveFile).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ filename: "label-batch-sheets.pdf" }));
+  });
+
   it("writes no file when a page fails or the export is cancelled, and reports the failed page", async () => {
     renderLabelMono.mockResolvedValueOnce(raster).mockRejectedValueOnce(new Error("Could not reach the printer."));
     useLabelStore.setState({ previewProvider: "printer" });

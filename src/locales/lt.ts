@@ -1,3 +1,5 @@
+import en from './en';
+
 const lt = {
   palette: {
     heading: 'Objektai',
@@ -464,6 +466,7 @@ const lt = {
     adjustedFmt: '{n} laukas (-ai) bus apriboti arba pritraukti ir gali būti netiksliai keičiamas mastelis.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Įspėjimai',
     offLabelOutside: 'Už etiketės ribų',
     offLabelClipped: 'Nukirpta ties kraštu',
@@ -1289,6 +1292,7 @@ const lt = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Turinys',
       fontHeight: 'Aukštis',
       fontWidth: 'Plotis',
@@ -2012,6 +2016,7 @@ const lt = {
     usbNotFound: 'USB spausdintuvas nerastas. Prijunkite jį iš naujo ir atnaujinkite.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Eksportuoti PDF',
     progressFmt: 'Piešiama etiketė {i} iš {n}…',
     cancel: 'Atšaukti',

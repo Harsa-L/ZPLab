@@ -1,3 +1,5 @@
+import en from './en';
+
 const cs = {
   palette: {
     heading: 'Objekty',
@@ -464,6 +466,7 @@ const cs = {
     adjustedFmt: '{n} pole bude omezeno nebo přichyceno a nemusí se škálovat přesně.',
   },
   preflight: {
+    canvasTypography: en.preflight.canvasTypography,
     heading: 'Upozornění',
     offLabelOutside: 'Mimo štítek',
     offLabelClipped: 'Oříznuto u okraje',
@@ -1289,6 +1292,7 @@ const cs = {
 
   registry: {
     text: {
+      canvasTextFormatting: en.registry.text.canvasTextFormatting,
       content: 'Obsah',
       fontHeight: 'Výška',
       fontWidth: 'Šířka',
@@ -2012,6 +2016,7 @@ const cs = {
     usbNotFound: 'Tiskárna USB nebyla nalezena, znovu ji zapojte a obnovte.',
   },
   pdfExport: {
+    ...en.pdfExport,
     title: 'Exportovat PDF',
     progressFmt: 'Vykresluje se štítek {i} z {n}…',
     cancel: 'Zrušit',

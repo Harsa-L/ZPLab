@@ -282,6 +282,21 @@ describe("per-type producers (registry preflight capability)", () => {
     expect(normal).toEqual([]);
   });
 
+  it("text: local-only typography warns for native output without hiding layout warnings", () => {
+    const styled = textLeaf({
+      content: "AAA BBB CCC",
+      fontHeight: 30,
+      fontWidth: 0,
+      blockWidth: 40,
+      blockLines: 1,
+      italic: true,
+    });
+    expect(getEntry("text")!.preflight!(styled, pctx)).toEqual([
+      { kind: "canvasTypography" },
+      { kind: "textOverset" },
+    ]);
+  });
+
   it("barcode: a module below the min X-dimension flags barcodeTooSmall", () => {
     // moduleWidth 1 @ 8 dpmm = 0.125 mm < 0.25 mm.
     const small = getEntry("code128")!.preflight!(bar(1), pctx);

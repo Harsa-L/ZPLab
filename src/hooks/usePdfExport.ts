@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
-import { writePdf, type PdfPage } from "@zplab/core/lib/pdfWriter";
+import { writePdf, type PdfDocumentPage, type PdfPlacedRaster, type PdfSheetPage } from "@zplab/core/lib/pdfWriter";
+import { planSheetImposition, type SheetImpositionPlan, type SheetLayoutSettings } from "@zplab/core/lib/sheetImposition";
 import { pageLabelConfig } from "@zplab/core/types/Group";
 import { buildActiveRow } from "@zplab/core/lib/variableBinding";
 import { currentObjects, selectBatchInputs, useLabelStore } from "../store/labelStore";
@@ -45,19 +46,59 @@ interface ExportRun {
 }
 
 /** Renders every job, then writes the one file. A failure or a cancel leaves no file behind. */
-async function exportPages(jobs: RenderJob[], filename: string, run: ExportRun): Promise<boolean> {
+async function exportPages(
+  jobs: RenderJob[],
+  filename: string,
+  run: ExportRun,
+  sheetSettings?: SheetLayoutSettings,
+): Promise<boolean> {
+  let sheetPlan: SheetImpositionPlan | undefined;
+  if (sheetSettings) {
+    const first = jobs[0];
+    if (!first) return false;
+    const result = planSheetImposition(first.label.widthMm, first.label.heightMm, jobs.length, sheetSettings);
+    if (!result.ok) {
+      run.onError(
+        result.error === "label_does_not_fit"
+          ? run.t.pdfExport.sheetLabelDoesNotFit
+          : run.t.pdfExport.sheetSettingsInvalid,
+      );
+      return false;
+    }
+    sheetPlan = result.plan;
+  }
+
   const s = useLabelStore.getState();
   const renderer = selectEffectivePreviewProvider(s);
   if (renderer === "labelary" && !s.labelaryApiKeyLoaded) {
     await s.hydrateLabelaryApiKey();
     run.deps.labelary = selectLabelaryEndpoint(useLabelStore.getState());
   }
-  const pages: PdfPage[] = [];
+  const pages: PdfDocumentPage[] = [];
+  const sheetPages: PdfPlacedRaster[][] | undefined = sheetPlan
+    ? Array.from({ length: sheetPlan.sheetCount }, () => [])
+    : undefined;
   for (const [i, job] of jobs.entries()) {
     if (run.cancelled()) return false;
     try {
       const raster = await renderWithRetry(renderer, job, run.deps, run.cancelled);
-      pages.push({ widthMm: raster.width / job.label.dpmm, heightMm: raster.height / job.label.dpmm, ...raster });
+      if (sheetPlan && sheetPages) {
+        const placement = sheetPlan.placements[i];
+        const targetPage = placement ? sheetPages[placement.pageIndex] : undefined;
+        if (!placement || !targetPage) {
+          run.onError(run.t.pdfExport.sheetSettingsInvalid);
+          return false;
+        }
+        targetPage.push({
+          ...raster,
+          xMm: placement.xMm,
+          yMm: placement.yMm,
+          widthMm: placement.widthMm,
+          heightMm: placement.heightMm,
+        });
+      } else {
+        pages.push({ widthMm: raster.width / job.label.dpmm, heightMm: raster.height / job.label.dpmm, ...raster });
+      }
     } catch (e) {
       if (!run.cancelled()) run.onError(formatTemplate(run.t.pdfExport.failedFmt, { i: String(i + 1), error: errorMessage(e) }));
       return false;
@@ -66,8 +107,22 @@ async function exportPages(jobs: RenderJob[], filename: string, run: ExportRun):
     if (renderer === "labelary" && i + 1 < jobs.length) await wait(ROW_PAUSE_MS);
   }
   if (run.cancelled()) return false;
+  if (sheetPlan && sheetPages) {
+    const impositionPages: PdfSheetPage[] = sheetPages.map((images) => ({
+      widthMm: sheetPlan.pageWidthMm,
+      heightMm: sheetPlan.pageHeightMm,
+      images,
+    }));
+    pages.push(...impositionPages);
+  }
   run.onProgress({ done: jobs.length, total: jobs.length, saving: true });
-  const pdf = writePdf(pages, { producer: "ZPLab", subject: formatTemplate(run.t.pdfExport.renderedWithFmt, { renderer: previewProviderLabel(run.t, renderer) }) });
+  let pdf: Uint8Array;
+  try {
+    pdf = writePdf(pages, { producer: "ZPLab", subject: formatTemplate(run.t.pdfExport.renderedWithFmt, { renderer: previewProviderLabel(run.t, renderer) }) });
+  } catch (e) {
+    run.onError(errorMessage(e));
+    return false;
+  }
   try {
     return await saveFile(new Blob([pdf.buffer as ArrayBuffer], { type: PDF_FILTER.mimeType }), { filename, filters: [PDF_FILTER] });
   } catch {
@@ -85,7 +140,7 @@ export function usePdfExport(canvasRef: RefObject<LabelCanvasHandle | null>) {
   const setUserError = useLabelStore((s) => s.setUserError);
   const clearUserError = useLabelStore((s) => s.clearUserError);
 
-  const start = (jobs: RenderJob[], filename: string) => {
+  const start = (jobs: RenderJob[], filename: string, sheetSettings?: SheetLayoutSettings) => {
     if (jobs.length === 0 || running.current) return;
     running.current = true;
     cancelled.current = false;
@@ -101,7 +156,7 @@ export function usePdfExport(canvasRef: RefObject<LabelCanvasHandle | null>) {
       onProgress: setProgress,
       onError: setUserError,
     };
-    void exportPages(jobs, filename, run)
+    void exportPages(jobs, filename, run, sheetSettings)
       .then((wrote) => wrote && clearUserError())
       .finally(() => {
         running.current = false;
@@ -131,5 +186,18 @@ export function usePdfExport(canvasRef: RefObject<LabelCanvasHandle | null>) {
     );
   };
 
-  return { progress, exportPdf, exportBatchPdf, cancel: () => { cancelled.current = true; } };
+  const exportBatchSheetPdf = (settings: SheetLayoutSettings) => {
+    const s = useLabelStore.getState();
+    const batch = selectBatchInputs(s);
+    if (!batch || selectEffectivePreviewProvider(s) === "none") return;
+    const label = currentPageLabel(s);
+    const objects = currentObjects(s);
+    start(
+      batch.dataset.rows.map((_, i) => ({ label, objects, variables: s.variables, active: buildActiveRow({ ...batch.dataset, activeRowIndex: i }, batch.mapping) })),
+      "label-batch-sheets.pdf",
+      settings,
+    );
+  };
+
+  return { progress, exportPdf, exportBatchPdf, exportBatchSheetPdf, cancel: () => { cancelled.current = true; } };
 }

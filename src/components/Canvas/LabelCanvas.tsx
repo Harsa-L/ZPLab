@@ -14,7 +14,7 @@ import { CANVAS_DROPPABLE_ID } from "../../dnd/types";
 import { paletteGhostHandlers } from "./paletteGhostMonitor";
 import { Stage, Layer, Group, Image as KImage, Rect, Transformer } from "react-konva";
 import type Konva from "konva";
-import { useLabelStore, currentObjects, currentPageLabel, getCurrentObjects, selectEditorFrozen, selectPreviewLocksEditor, selectRenderPageLabel, selectRenderObjects, selectRenderColumnMapping, selectRenderDataset } from "../../store/labelStore";
+import { useLabelStore, currentObjects, currentPageLabel, getCurrentObjects, selectEditorFrozen, selectPreviewLocksEditor, selectRenderPageLabel, selectRenderPageIndex, selectRenderObjects, selectRenderColumnMapping, selectRenderDataset } from "../../store/labelStore";
 import { isGroup, getAllLeaves, exportableLeaves, expandSelection, selectionTargetId, findObjectById, canDeleteSelection, canGroupSelection, canUngroupSelection, hasLockedAncestor, isSelectionLocked, type LabelObject } from "@zplab/core/types/Group";
 import { pxToDots, dotsToPx, mmToDots, SCREEN_PX_PER_MM } from "@zplab/core/lib/coordinates";
 import { effectiveDpmm } from "@zplab/core/types/LabelConfig";
@@ -46,9 +46,11 @@ import { RfidPositionGuide } from "./RfidPositionGuide";
 import { Grid } from "./Grid";
 import { GuideLines } from "./GuideLines";
 import { Ruler, RULER_SIZE } from "./Ruler";
-import { SHAPE_PRIMITIVE_TYPES } from "@zplab/core/registry";
+import { SHAPE_PRIMITIVE_TYPES, ctrlParityFor } from "@zplab/core/registry";
 import type { LeafObject } from "@zplab/core/registry";
 import { isImageRotatable, type ImageProps } from "@zplab/core/registry/image";
+import { applyBindingToTree, buildActiveRow } from "@zplab/core/lib/variableBinding";
+import { applyDesignScripts } from "@zplab/core/lib/designScripts";
 import { convertPositionType } from "../../lib/positionConvert";
 import { addableGroupsFor, symbologyGroupsFor } from "../Palette/paletteGroups";
 import { symbologyTargets, convertSymbologyMapper } from "../../lib/symbologySwitch";
@@ -269,6 +271,7 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, Props>(function LabelCa
   // Everything on canvas is drawn in the current page's dot scale;
   // designLabel stays the MODEL's design scope for the whole-document emit.
   const label = useLabelStore(selectRenderPageLabel);
+  const renderPageIndex = useLabelStore(selectRenderPageIndex);
   const designLabel = useLabelStore((s) => s.label);
   const objects = useLabelStore(selectRenderObjects);
   const effDpmm = effectiveDpmm(label);
@@ -278,6 +281,58 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, Props>(function LabelCa
   // validates marker values across ALL rows, since any row prints.
   const dataset = useLabelStore(selectRenderDataset);
   const columnMapping = useLabelStore(selectRenderColumnMapping);
+  const dataRenderMode = useLabelStore((s) => s.canvasSettings.dataRenderMode);
+  const renderActiveRow = useMemo(
+    () => buildActiveRow(dataset, columnMapping),
+    [dataset, columnMapping],
+  );
+  const renderClock = useMemo(
+    () => ({
+      secondaryOffset: label.secondaryClockOffset,
+      tertiaryOffset: label.tertiaryClockOffset,
+    }),
+    [label.secondaryClockOffset, label.tertiaryClockOffset],
+  );
+  const scriptProjection = useMemo(() => {
+    const bound = applyBindingToTree(
+      objects,
+      renderVariables,
+      renderActiveRow,
+      dataRenderMode,
+      renderClock,
+      ctrlParityFor,
+    );
+    if (dataRenderMode !== "preview") return { objects: bound, diagnostics: [] };
+    return applyDesignScripts(bound, {
+      variables: renderVariables,
+      active: renderActiveRow,
+      label,
+      pageIndex: renderPageIndex,
+      rowIndex: renderActiveRow?.rowIndex ?? -1,
+    });
+  }, [
+    objects,
+    renderVariables,
+    renderActiveRow,
+    dataRenderMode,
+    renderClock,
+    label,
+    renderPageIndex,
+  ]);
+  const setUserError = useLabelStore((state) => state.setUserError);
+  const clearUserError = useLabelStore((state) => state.clearUserError);
+  useEffect(() => {
+    const prefix = "Design script error: ";
+    if (scriptProjection.diagnostics.length > 0) {
+      const message = scriptProjection.diagnostics
+        .map(({ ownerId, ruleId, message: detail }) => `${ownerId}/${ruleId}: ${detail}`)
+        .join("; ");
+      setUserError(`${prefix}${message}`);
+    } else if (useLabelStore.getState().userError?.message.startsWith(prefix)) {
+      clearUserError();
+    }
+  }, [scriptProjection.diagnostics, setUserError, clearUserError]);
+  const renderedObjects = scriptProjection.objects;
   const paletteRows = useLabelStore((s) => s.paletteRows);
   const previewMode = useLabelStore((s) => s.previewMode);
   const editorFrozen = useLabelStore(selectEditorFrozen);
@@ -357,9 +412,9 @@ export const LabelCanvas = forwardRef<LabelCanvasHandle, Props>(function LabelCa
         }
       }
     };
-    walk(objects, false);
+    walk(renderedObjects, false);
     return out;
-  }, [objects]);
+  }, [renderedObjects]);
 
   // Expand selection so group-click feels like Figma multi-drag.
   const attachableIds = useMemo(

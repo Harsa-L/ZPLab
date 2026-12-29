@@ -40,6 +40,10 @@ import type { JmDensity, LabelConfig } from "@zplab/core/types/LabelConfig";
 import { TemplateSection } from "./TemplateSection";
 import { effectiveDpmm } from "@zplab/core/types/LabelConfig";
 import type { LabelObjectBase } from "@zplab/core/types/LabelObject";
+import { MultiTextTypography } from "./MultiTextTypography";
+import { DesignScriptsSection } from "./DesignScriptsSection";
+import { VisualBoundsReadout } from "./VisualBoundsReadout";
+import type { LeafObject } from "@zplab/core/types/Group";
 
 /** Tooltip-icon flagging that the canvas render is approximate for
  *  the given object type. Two severities collapse into one icon
@@ -119,6 +123,7 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
   const {
     selectedIds,
     updateObject,
+    updateObjects,
     groupSelection,
     setLabelConfig,
     canvasSettings,
@@ -131,6 +136,12 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
   const label = useLabelStore(currentPageLabel);
   const designLabel = useLabelStore((s) => s.label);
   const objects = useCurrentObjects();
+  const selectedTextObjects: Extract<LeafObject, { type: "text" }>[] = selectedIds.flatMap((id) => {
+    const selected = findObjectById(objects, id);
+    return selected && !isGroup(selected) && selected.type === "text"
+      ? [selected]
+      : [];
+  });
   const unit = canvasSettings.unit;
   // Walk the tree: when the layers panel drills into a nested child, the
   // selection holds a leaf id that's not at top level. A plain
@@ -155,6 +166,12 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
           </span>
         </div>
         <div className="px-3 py-3 flex flex-col gap-3">
+          <VisualBoundsReadout
+            objects={objects}
+            selectedIds={selectedIds}
+            label={label}
+            unit={unit}
+          />
           <div className="flex flex-col gap-2">
             <PositionSectionHeader
               onAlign={handleAlign}
@@ -168,6 +185,18 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
               {t.properties.x} / {t.properties.y}: {t.properties.multipleSelectedHint}
             </p>
           </div>
+          {selectedTextObjects.length === selectedIds.length && (
+            <MultiTextTypography
+              objects={selectedTextObjects}
+              dpmm={effectiveDpmm(label)}
+              onApply={(patch) =>
+                updateObjects(selectedTextObjects.map((selected) => ({
+                  id: selected.id,
+                  changes: { props: patch },
+                })))
+              }
+            />
+          )}
           {canGroup && (
             <button
               type="button"
@@ -265,6 +294,11 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
             locked={switchLocked}
           />
         )}
+        <DesignScriptsSection
+          key={`${obj.id}:${JSON.stringify(obj.scripts ?? null)}`}
+          object={obj}
+          onChange={(scripts) => updateObject(obj.id, { scripts })}
+        />
 
         {/* Position & alignment. Groups have no per-leaf x/y (children store
             world coordinates), so the inputs are hidden; align still applies
@@ -320,6 +354,12 @@ export function PropertiesPanel({ canvasRef }: PropertiesPanelProps) {
               </div>
             </div>
           )}
+          <VisualBoundsReadout
+            objects={objects}
+            selectedIds={selectedIds}
+            label={label}
+            unit={unit}
+          />
           {/* Anchor style (^FO top-left vs ^FT baseline): power-user emit-style
               choice, so it only appears with the ZPL-command preference. The
               flip keeps the visual position constant. Hidden objects are

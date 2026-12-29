@@ -364,6 +364,28 @@ export function tbStackHeightDots(
   );
 }
 
+/** Actual text lines that cannot fit inside a ^TB clip frame, if any. */
+export function tbOverflowLines(
+  content: string,
+  blockWidthDots: number,
+  blockHeightDots: number,
+  fontHeight: number,
+  fontWidth: number,
+  deviceFontId?: string,
+): { contentLines: number; maxLines: number } | null {
+  const contentLines = wrapBlockLines(
+    content,
+    blockWidthDots,
+    (line) => blockLineWidthDots(line, fontHeight, fontWidth, deviceFontId),
+  ).length;
+  const lineStep = tbLineStepDots(fontHeight, deviceFontId);
+  const lastLineHeight = effectiveFontHeightDots(deviceFontId, fontHeight);
+  const maxLines = blockHeightDots < lastLineHeight
+    ? 0
+    : Math.floor((blockHeightDots - lastLineHeight) / lineStep) + 1;
+  return contentLines > maxLines ? { contentLines, maxLines } : null;
+}
+
 /** Inverse of {@link blockStackHeightDots}: how many lines a given stack
  *  height holds. */
 export function blockLinesForHeightDots(

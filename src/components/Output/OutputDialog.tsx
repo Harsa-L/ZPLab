@@ -5,10 +5,12 @@ import { DialogShell } from "../ui/DialogShell";
 import { RadioOption } from "../ui/RadioOption";
 import { SegmentedStrip, type Segment } from "../ui/SegmentedStrip";
 import { primaryButtonCls, sectionHeadingCls } from "../ui/formStyles";
-import { useLabelStore, selectPrinterReading, selectEffectivePreviewProvider } from "../../store/labelStore";
+import { inputCls, labelCls } from "../ui/formStyles";
+import { Select } from "../ui/Select";
+import { useLabelStore } from "../../store/labelStore";
 import { formatTemplate } from "../../lib/formatTemplate";
 import { isDesktopShell } from "../../lib/platform";
-import { needsRawChannel, type PrintWay } from "../../lib/printTarget";
+import type { PrintWay } from "../../lib/printTarget";
 import { wayHint, wayLabel } from "../../lib/printWayText";
 import {
   effectiveKind,
@@ -21,6 +23,12 @@ import {
   type OutputSource,
   type PdfScope,
 } from "../../lib/outputChoice";
+import {
+  planSheetImposition,
+  type SheetLayoutSettings,
+  type SheetOrientation,
+  type SheetSize,
+} from "@zplab/core/lib/sheetImposition";
 import { useLabelaryConsent } from "../../hooks/useLabelaryConsent";
 import { usePrintWays } from "../../hooks/usePrintWays";
 import { useSendNotices } from "../../hooks/useSendNotices";
@@ -36,7 +44,7 @@ interface Props {
   facts: OutputFacts;
   onClose: () => void;
   onPrintImage: () => Promise<void>;
-  onExportPdf: (scope: PdfScope) => void;
+  onExportPdf: (scope: PdfScope, sheetSettings?: SheetLayoutSettings) => void;
   onExportPng: () => void;
 }
 
@@ -81,6 +89,36 @@ export function OutputDialog({ zpl, source, facts, onClose, onPrintImage, onExpo
     design: loc.scopeDesign,
     batch: formatTemplate(loc.scopeCountFmt, { label: loc.scopeBatch, n: String(facts.batchRowCount) }),
   };
+  const [sheetLayout, setSheetLayout] = useState(false);
+  const [sheetSize, setSheetSize] = useState<SheetSize>("a4");
+  const [sheetOrientation, setSheetOrientation] = useState<SheetOrientation>("portrait");
+  const [sheetMargin, setSheetMargin] = useState("5");
+  const [sheetGap, setSheetGap] = useState("2");
+  const labelWidthMm = useLabelStore((s) => s.label.widthMm);
+  const labelHeightMm = useLabelStore((s) => s.label.heightMm);
+  const sheetNumbersValid = [sheetMargin, sheetGap].every((value) => {
+    if (value.trim() === "") return false;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0;
+  });
+  const settings: SheetLayoutSettings = {
+    size: sheetSize,
+    orientation: sheetOrientation,
+    marginMm: Number(sheetMargin),
+    gapMm: Number(sheetGap),
+  };
+  const sheetPlan =
+    sheetLayout && scope === "batch" && sheetNumbersValid
+      ? planSheetImposition(labelWidthMm, labelHeightMm, facts.batchRowCount, settings)
+      : null;
+  const sheetError =
+    sheetLayout && scope === "batch"
+      ? !sheetNumbersValid
+        ? "invalid_settings"
+        : sheetPlan && !sheetPlan.ok
+          ? sheetPlan.error
+          : null
+      : null;
 
   const ways = usePrintWays(source, facts);
   const waySegments: Segment<PrintWay>[] = ways.offered.map((key) => ({
@@ -91,20 +129,19 @@ export function OutputDialog({ zpl, source, facts, onClose, onPrintImage, onExpo
 
   // The render takes seconds over the network, and the dialog stays to show that it is working.
   const [rendering, setRendering] = useState(false);
-  const checking = useLabelStore(selectPrinterReading);
-  const renderer = useLabelStore(selectEffectivePreviewProvider);
   const { gate, notice } = useLabelaryConsent();
 
-  const printImage = () =>
-    gate(() => {
-      setRendering(true);
-      void onPrintImage().then(onClose, onClose);
-    });
+  const printImage = () => {
+    setRendering(true);
+    void onPrintImage().then(onClose, onClose);
+  };
   // The PDF progress dialog takes over from here, and this modal would sit over it.
   const exportPdf = () =>
     gate(() => {
       onClose();
-      onExportPdf(scope);
+      const sheetSettings = sheetLayout && scope === "batch" && sheetPlan?.ok ? settings : undefined;
+      if (sheetSettings) onExportPdf(scope, sheetSettings);
+      else onExportPdf(scope);
     });
   // The save dialog takes over, and the canvas draws the PNG without asking a renderer.
   const exportPng = () => {
@@ -166,7 +203,7 @@ export function OutputDialog({ zpl, source, facts, onClose, onPrintImage, onExpo
 
             <div className="flex-1 min-h-0 overflow-y-auto">
               {ways.way === "system" ? (
-                <SystemPrintBody onPrint={printImage} rendering={rendering} locked={checking && needsRawChannel(ways.way, renderer)} />
+                <SystemPrintBody onPrint={printImage} rendering={rendering} />
               ) : (
                 <ZebraWayPanel zpl={zpl} way={ways.tab} devices={ways.devices} />
               )}
@@ -209,8 +246,94 @@ export function OutputDialog({ zpl, source, facts, onClose, onPrintImage, onExpo
                     </div>
                   </fieldset>
                 )}
+                {scope === "batch" && (
+                  <div className="flex flex-col gap-2 border-t border-border pt-3">
+                    <label className="flex items-center gap-2 text-xs text-text">
+                      <input
+                        type="checkbox"
+                        checked={sheetLayout}
+                        onChange={(event) => setSheetLayout(event.target.checked)}
+                        className="accent-accent"
+                      />
+                      <span>{t.pdfExport.sheetLayoutToggle}</span>
+                    </label>
+                    {sheetLayout && (
+                      <>
+                        <p className="text-[10px] text-muted">{t.pdfExport.sheetLayoutHint}</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-1">
+                            <span className={labelCls}>{t.pdfExport.sheetSize}</span>
+                            <Select<SheetSize>
+                              value={sheetSize}
+                              onChange={setSheetSize}
+                              groups={[{
+                                options: [
+                                  { value: "a4", label: "A4" },
+                                  { value: "a3", label: "A3" },
+                                  { value: "letter", label: "Letter" },
+                                ],
+                              }]}
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className={labelCls}>{t.pdfExport.sheetOrientation}</span>
+                            <Select<SheetOrientation>
+                              value={sheetOrientation}
+                              onChange={setSheetOrientation}
+                              groups={[{
+                                options: [
+                                  { value: "portrait", label: t.pdfExport.sheetPortrait },
+                                  { value: "landscape", label: t.pdfExport.sheetLandscape },
+                                ],
+                              }]}
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className={labelCls}>{t.pdfExport.sheetMargin}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              value={sheetMargin}
+                              onChange={(event) => setSheetMargin(event.target.value)}
+                              className={inputCls}
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className={labelCls}>{t.pdfExport.sheetGap}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              value={sheetGap}
+                              onChange={(event) => setSheetGap(event.target.value)}
+                              className={inputCls}
+                            />
+                          </label>
+                        </div>
+                        {sheetPlan?.ok && (
+                          <p role="status" className="font-mono text-[10px] text-muted">
+                            {formatTemplate(t.pdfExport.sheetSummaryFmt, {
+                              perSheet: String(sheetPlan.plan.labelsPerSheet),
+                              sheetCount: String(sheetPlan.plan.sheetCount),
+                            })}
+                          </p>
+                        )}
+                        {sheetError && (
+                          <p role="alert" className="font-mono text-[10px] text-error">
+                            {sheetError === "label_does_not_fit" ? t.pdfExport.sheetLabelDoesNotFit : t.pdfExport.sheetSettingsInvalid}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
                 <div className="flex justify-end">
-                  <button onClick={exportPdf} className={primaryButtonCls}>
+                  <button
+                    onClick={exportPdf}
+                    disabled={sheetLayout && scope === "batch" && sheetError !== null}
+                    className={primaryButtonCls}
+                  >
                     {scope === "design" && facts.pdfCurrentPageOnly ? t.app.exportPdfCurrentPage : t.app.exportPdf}
                   </button>
                 </div>

@@ -19,6 +19,7 @@ import { ok, err } from "./result";
 import { schemaIssues } from "./schemaIssues";
 import { getEntry } from "../registry";
 import { propDomainIssue, truncateIntegerProps, type PropSpec } from "../types/propSpec";
+import { CANVAS_TEXT_TYPOGRAPHY_KEYS } from "../registry/text";
 
 /** Bump when an older app could not read the persisted shape, with a hop in the migration chain
  *  of `parseDesignFile`. The persist middleware in `labelStore` versions localStorage on its own. */
@@ -108,10 +109,25 @@ function conformProps(leaf: { type?: unknown; props?: unknown }): void {
     Object.entries(props as Record<string, unknown>)
       .map(([key, value]) => {
         const spec = Object.hasOwn(specs, key) ? specs[key] : undefined;
+        const wrongBoolean = spec?.type === "boolean" && typeof value !== "boolean";
         const off = spec?.type === "string" && typeof value === "string" && propDomainIssue(spec, value) !== null;
-        return [key, off ? defaults[key] : value];
+        const malformedTypography =
+          leaf.type === "text" &&
+          CANVAS_TEXT_TYPOGRAPHY_KEYS.has(key) &&
+          (spec === undefined ||
+            typeof value !== spec.type ||
+            (spec.type === "number" &&
+              (!Number.isFinite(value) || propDomainIssue(spec, value) !== null)) ||
+            (spec.type === "string" && propDomainIssue(spec, value) !== null) ||
+            ((key === "textColor" || key === "highlightColor" || key === "shadowColor") &&
+              typeof value === "string" &&
+              !/^#[0-9a-f]{6}$/i.test(value)) ||
+            (key === "canvasFontFamily" &&
+              typeof value === "string" &&
+              (value.trim() === "" || value.length > 128)));
+        return [key, wrongBoolean || off || malformedTypography ? defaults[key] : value];
       })
-      .filter(([, value]) => value !== undefined),
+      .filter(([key, value]) => key !== "generationBehavior" && value !== undefined),
   );
   leaf.props = truncateIntegerProps(specs, conformed);
 }

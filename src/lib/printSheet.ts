@@ -17,15 +17,32 @@ let issued = 0;
 interface Standing {
   sheet: HTMLDivElement;
   url: string;
+  pageStyle: HTMLStyleElement;
   stop: () => void;
   settle: (failure?: unknown) => void;
 }
 
 /** Prints through this document because a Tauri webview opens no second window. */
-export async function printLabel(url: string): Promise<void> {
+export async function printLabel(
+  url: string,
+  size: { widthMm: number; heightMm: number },
+): Promise<void> {
+  if (
+    !Number.isFinite(size.widthMm) ||
+    size.widthMm <= 0 ||
+    !Number.isFinite(size.heightMm) ||
+    size.heightMm <= 0
+  ) {
+    URL.revokeObjectURL(url);
+    throw new Error("the print label needs a positive width and height in millimetres");
+  }
   const ticket = ++issued;
   const img = document.createElement("img");
   img.alt = "";
+  img.style.width = `${size.widthMm}mm`;
+  img.style.height = `${size.heightMm}mm`;
+  img.style.maxWidth = "none";
+  img.style.maxHeight = "none";
   img.src = url;
   try {
     // Waiting happens before anything is installed, so a failure here leaves no trace to undo.
@@ -38,18 +55,26 @@ export async function printLabel(url: string): Promise<void> {
     URL.revokeObjectURL(url);
     throw printReplaced;
   }
-  return printNow(img, url);
+  return printNow(img, url, size);
 }
 
 /** No await before the print, so a second print can never find a half-installed first one. */
-function printNow(img: HTMLImageElement, url: string): Promise<void> {
+function printNow(
+  img: HTMLImageElement,
+  url: string,
+  size: { widthMm: number; heightMm: number },
+): Promise<void> {
   const sheet = document.createElement("div");
   sheet.className = SHEET_CLASS;
   sheet.append(img);
+  const pageStyle = document.createElement("style");
+  pageStyle.id = "zplab-print-page-size";
+  pageStyle.textContent = `@media print { @page { size: ${size.widthMm}mm ${size.heightMm}mm; margin: 0; } }`;
   retire(standing?.sheet);
   const { promise, settle } = deferred();
   // Tracked before it can be seen, or a throw below would orphan the sheet for the session.
-  standing = { sheet, url, settle, stop: () => undefined };
+  standing = { sheet, url, pageStyle, settle, stop: () => undefined };
+  document.head.append(pageStyle);
   document.body.append(sheet);
   arm(true);
   try {
@@ -114,11 +139,12 @@ const thenable = (v: unknown): v is PromiseLike<unknown> =>
 /** Named per sheet, so an older print cannot retire the one that replaced it. */
 function retire(sheet: HTMLDivElement | undefined): void {
   if (!standing || standing.sheet !== sheet) return;
-  const { url, stop } = standing;
+  const { url, pageStyle, stop } = standing;
   standing = undefined;
   stop();
   arm(false);
   sheet.remove();
+  pageStyle.remove();
   URL.revokeObjectURL(url);
 }
 

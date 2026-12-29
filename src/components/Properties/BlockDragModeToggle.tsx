@@ -1,28 +1,39 @@
 import { useT } from "../../hooks/useT";
 import { labelCls } from "./styles";
-import { useLabelStore } from "../../store/labelStore";
+import type { TextProps } from "@zplab/core/registry/text";
 
-/** Frame vs glyph drag-resize toggle shared by the ^FB and ^TB panels.
- *  Frame = the transformer reflows the block box; glyph = it scales the font.
- *  The mode is a global editor setting, not a per-object prop. */
-export function BlockDragModeToggle() {
+/** Per-object resize policy shared by the ^FB and ^TB panels. */
+export function BlockDragModeToggle({
+  value,
+  onChange,
+}: {
+  value: NonNullable<TextProps["textResizeMode"]>;
+  onChange: (mode: NonNullable<TextProps["textResizeMode"]>) => void;
+}) {
   const t = useT();
-  const blockDragMode = useLabelStore((s) => s.blockDragMode);
-  const setBlockDragMode = useLabelStore((s) => s.setBlockDragMode);
+  const options: { mode: NonNullable<TextProps["textResizeMode"]>; label: string }[] = [
+    { mode: "frame", label: t.registry.text.dragModeFrame },
+    { mode: "glyph", label: t.registry.text.dragModeGlyph },
+    {
+      mode: "both",
+      label: `${t.registry.text.dragModeFrame} + ${t.registry.text.dragModeGlyph}`,
+    },
+  ];
   return (
     <div className="flex items-center justify-between gap-2">
       <label className={labelCls}>{t.registry.text.dragMode}</label>
-      <div className="flex rounded border border-border overflow-hidden text-xs">
-        {(["frame", "glyph"] as const).map((m) => (
+      <div className="flex rounded border border-border overflow-hidden text-xs" role="group" aria-label={t.registry.text.dragMode}>
+        {options.map(({ mode, label }) => (
           <button
-            key={m}
+            key={mode}
             type="button"
-            onClick={() => setBlockDragMode(m)}
+            aria-pressed={value === mode}
+            onClick={() => onChange(mode)}
             className={`px-2 py-0.5 transition-colors ${
-              blockDragMode === m ? "bg-accent text-surface" : "text-muted hover:text-text"
+              value === mode ? "bg-accent text-surface" : "text-muted hover:text-text"
             }`}
           >
-            {m === "frame" ? t.registry.text.dragModeFrame : t.registry.text.dragModeGlyph}
+            {label}
           </button>
         ))}
       </div>

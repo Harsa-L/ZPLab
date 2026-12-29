@@ -6,6 +6,7 @@ import type { Variable } from "@zplab/core/types/Variable";
 import { applyBindingToTree, clockCtxFromLabel, getObjectStringContent, type ActiveRow } from "@zplab/core/lib/variableBinding";
 import { ctrlParityFor } from "@zplab/core/registry";
 import { placeholderContentFor, samplePropsFor } from "@zplab/core/registry/placeholderContent";
+import { applyDesignScripts, throwOnDesignScriptErrors } from "@zplab/core/lib/designScripts";
 
 /** Blank fields rendered with their symbology sample, so the preview overlay
  *  matches the canvas (which shows the same sample behind the warning frame).
@@ -29,9 +30,25 @@ export function buildPreviewZpl(
   objects: LabelObject[],
   variables: readonly Variable[],
   active: ActiveRow | null,
-  opts: { blankSamples?: boolean } = {},
+  opts: { blankSamples?: boolean; pageIndex?: number } = {},
 ): string {
-  const substituted = applyBindingToTree(objects, variables, active, "preview", clockCtxFromLabel(label), ctrlParityFor);
+  const bound = applyBindingToTree(
+    objects,
+    variables,
+    active,
+    "preview",
+    clockCtxFromLabel(label),
+    ctrlParityFor,
+  );
+  const scripts = applyDesignScripts(bound, {
+    variables,
+    active,
+    label,
+    pageIndex: opts.pageIndex ?? 0,
+    rowIndex: active?.rowIndex ?? -1,
+  });
+  throwOnDesignScriptErrors(scripts.diagnostics);
+  const substituted = scripts.objects;
   const previewed = opts.blankSamples ? withBlankSamples(substituted) : substituted;
   // A preview is never re-imported, so nothing but printer bytes goes to the renderer,
   // and a render must print, so the format is not stored (^DF prints nothing, p.1704).

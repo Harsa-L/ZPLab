@@ -1,51 +1,73 @@
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useLabelStore } from '../store/labelStore';
 import { loadFetchedDataset, currentDataContext, isCurrentDataContext } from '../store/datasetActions';
-import { excelFetchDataset, excelListSheets, pickExcelFile } from '../lib/excel';
-import { basename } from '../lib/fileDialogs';
+import { EXCEL_FILTER, MAX_EXCEL_FILE_BYTES, readExcelWorkbook, type ExcelWorkbook } from '../lib/excel';
+import { pickFileBytes, pickViaMenu } from '../lib/fileDialogs';
 import { formatTemplate } from '../lib/formatTemplate';
 import { useT } from './useT';
 
 export interface PendingExcelImport {
-  path: string;
   filename: string;
   sheets: string[];
+  workbook: ExcelWorkbook;
   /** datasetFetchToken at pick time, see isCurrentDataContext. A stale token
    *  leaves the sheet uncommitted. */
   token: number;
 }
 
-/** Desktop-only Excel import: pick a file, choose a worksheet, commit like
- *  the other tabular sources. */
+/** Cross-platform Excel import: read the picked workbook, choose a worksheet,
+ *  then commit like the other tabular sources. */
 export function useExcelImportActions() {
   const t = useT();
   const setUserError = useLabelStore((s) => s.setUserError);
+  const excelInputRef = useRef<HTMLInputElement>(null);
   const [pendingExcel, setPendingExcel] = useState<PendingExcelImport | null>(null);
 
   const fail = (e: unknown) =>
     setUserError(formatTemplate(t.variables.excelReadErrorFmt, { error: String(e) }));
 
-  const openExcelPicker = () => {
-    void (async () => {
-      // Capture at initiation, before the pick/list awaits: a document loaded
-      // while the file dialog or sheet listing is in flight must invalidate this
-      // import, not silently inherit the new context's token.
-      const token = currentDataContext();
-      try {
-        const path = await pickExcelFile();
-        if (!path) return;
-        const sheets = await excelListSheets(path);
-        // A document loaded during the pick/list: don't open a dialog that is
-        // already stale against the new context.
-        if (!isCurrentDataContext(token)) return;
-        setPendingExcel({ path, filename: basename(path), sheets, token });
-      } catch (e) {
-        fail(e);
-      }
-    })();
+  const prepareWorkbook = async (filename: string, bytes: Uint8Array, token: number) => {
+    if (!isCurrentDataContext(token)) return;
+    try {
+      const workbook = await readExcelWorkbook(bytes, filename);
+      if (!isCurrentDataContext(token)) return;
+      setPendingExcel({ filename, sheets: workbook.sheets, workbook, token });
+    } catch (e) {
+      fail(e);
+    }
   };
 
-  const loadSheet = async (sheet: string): Promise<boolean> => {
+  const handleExcelImport = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+
+    const token = currentDataContext();
+    if (file.size > MAX_EXCEL_FILE_BYTES) {
+      fail(new Error('The Excel file exceeds the 100 MB limit.'));
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      await prepareWorkbook(file.name, bytes, token);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const openExcelPicker = () => {
+    // Sample before opening either picker so a document change during file IO
+    // or workbook parsing invalidates this import.
+    const token = currentDataContext();
+    pickViaMenu(
+      excelInputRef,
+      () => pickFileBytes(EXCEL_FILTER, MAX_EXCEL_FILE_BYTES),
+      ({ name, bytes }) => void prepareWorkbook(name, bytes, token),
+      fail,
+    );
+  };
+
+  const loadSheet = async (sheet: string, hasHeaderRow: boolean): Promise<boolean> => {
     if (!pendingExcel) return false;
     // Dialog opened against an older context (a dataset loaded or the document
     // was replaced since the pick): drop it instead of loading into the new one.
@@ -54,10 +76,8 @@ export function useExcelImportActions() {
       return false;
     }
     try {
-      // Cancel/X during the fetch supersedes the token (via cancelExcelImport),
-      // so a sheet the user declined mid-parse is dropped, not committed.
       const applied = await loadFetchedDataset(() =>
-        excelFetchDataset(pendingExcel.path, pendingExcel.filename, sheet),
+        Promise.resolve(pendingExcel.workbook.loadSheet(sheet, hasHeaderRow)),
       );
       if (applied) setPendingExcel(null);
       return applied;
@@ -72,5 +92,12 @@ export function useExcelImportActions() {
     setPendingExcel(null);
   };
 
-  return { openExcelPicker, pendingExcel, loadSheet, cancelExcelImport };
+  return {
+    excelInputRef,
+    handleExcelImport,
+    openExcelPicker,
+    pendingExcel,
+    loadSheet,
+    cancelExcelImport,
+  };
 }

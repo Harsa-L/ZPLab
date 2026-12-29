@@ -14,14 +14,16 @@ export function clamp(min: number, max: number, value: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-/** Block resize intent: the panel toggle's mode, flipped for the drag while
- *  Alt is held. Single source so the start-gate and the commit can't drift. */
+export type TextResizeMode = "frame" | "glyph" | "both";
+
+/** Text resize intent: the per-object mode, temporarily narrowed to frame or
+ *  glyph resizing while Alt is held. */
 export function resolveBlockResizeMode(
-  dragMode: "frame" | "glyph",
+  dragMode: TextResizeMode,
   altHeld: boolean,
-): "frame" | "glyph" {
+): TextResizeMode {
   if (!altHeld) return dragMode;
-  return dragMode === "glyph" ? "frame" : "glyph";
+  return dragMode === "frame" ? "glyph" : "frame";
 }
 
 /** R/B rotation swaps sx/sy so commits stay in pre-rotation x/y props. */
